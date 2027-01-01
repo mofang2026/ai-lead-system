@@ -147,12 +147,12 @@ python -m src.main auth logout --token <token>
 
 ```bash
 # 线上真实源（缺省用内置公开 Atom 源）
-python -m src.main --read-adapter rss --db data/w1.db \
+python -m src.main --read-adapter rss --db data/lead.db \
   discover --strategy A --keyword 周刊 --match-terms "周刊,科技"
 
 # 离线可复现：真实快照，验收与人工抽检用它
 python -m src.main --read-adapter rss --rss-file tests/fixtures/ruanyifeng-atom.xml \
-  --db data/w1.db discover --strategy A --keyword 周刊 --match-terms "周刊,科技"
+  --db data/lead.db discover --strategy A --keyword 周刊 --match-terms "周刊,科技"
 
 # 自定义源（可重复）
 python -m src.main --read-adapter rss --rss-feed https://example.com/atom.xml tools
