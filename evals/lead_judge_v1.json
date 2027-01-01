@@ -1,0 +1,226 @@
+{
+  "set_id": "lead_judge_v1",
+  "version": 1,
+  "created": "2026-12-28",
+  "annotator": "manual",
+  "purpose": "离线评测 Judge.judge() 的合格性判定质量；样本不进入线索库、不作为系统 evidence 落盘",
+  "label_definition": {
+    "true": "文本表达了明确的采购/合作需求，或策略 B 出现明确需求证据；且不是同行/竞品/科普/招聘/否定语义",
+    "false": "无需求证据、语义否定、无关联命中、上下文污染，或命中排除标准"
+  },
+  "origin_definition": {
+    "real_snapshot": "从 tests/fixtures/ruanyifeng-atom.xml 的真实 entry 标题/摘要原文摘录，source 可复核",
+    "adversarial": "人工构造的离线评测文本，用于暴露判定器已知缺陷；不得当作真实线索"
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "strategy": "A",
+      "origin": "real_snapshot",
+      "source": "tests/fixtures/ruanyifeng-atom.xml#entry/1",
+      "tags": ["real_snapshot", "off_topic"],
+      "evidence": "科技爱好者周刊（第 425 期）：数学末日",
+      "context": "这里记录每周值得分享的科技内容，周五发布。",
+      "expected_qualified": false,
+      "rationale": "科技周刊内容摘要，无采购需求、无匹配标准"
+    },
+    {
+      "id": "R02",
+      "strategy": "A",
+      "origin": "real_snapshot",
+      "source": "tests/fixtures/ruanyifeng-atom.xml#entry/2",
+      "tags": ["real_snapshot", "off_topic"],
+      "evidence": "科技爱好者周刊（第 424 期）：Awesome 仓库不再 awesome",
+      "context": "这里记录每周值得分享的科技内容，周五发布。",
+      "expected_qualified": false,
+      "rationale": "同上，内容型摘要而非需求表达"
+    },
+    {
+      "id": "R03",
+      "strategy": "A",
+      "origin": "real_snapshot",
+      "source": "tests/fixtures/ruanyifeng-atom.xml#entry/3",
+      "tags": ["real_snapshot", "off_topic"],
+      "evidence": "科技爱好者周刊（第 423 期）：密码学发生了什么事",
+      "context": "这里记录每周值得分享的科技内容，周五发布。",
+      "expected_qualified": false,
+      "rationale": "科普选题，无任何合作或采购信号"
+    },
+    {
+      "id": "A01",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match"],
+      "evidence": "我们是中小企业，需要品牌设计服务",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "需求主体 + 明确服务品类，字面命中匹配标准"
+    },
+    {
+      "id": "A02",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match"],
+      "evidence": "想做独立站，找团队做投放",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "明确的建站与投放需求"
+    },
+    {
+      "id": "A03",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match"],
+      "evidence": "公司要获客，预算 20 万，找靠谱服务商",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "含预算与服务商筛选，是典型高意向线索"
+    },
+    {
+      "id": "A04",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["semantic_match"],
+      "evidence": "需要视觉识别系统升级，有没有推荐",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "语义上等同品牌设计需求，但不出现任何词表词条；考察同义/泛化能力"
+    },
+    {
+      "id": "A05",
+      "strategy": "B",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match", "strategy_b"],
+      "evidence": "想找团队做官网，有没有推荐",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "策略 B 的明确需求证据：想找团队 / 有没有推荐"
+    },
+    {
+      "id": "A06",
+      "strategy": "B",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match", "strategy_b"],
+      "evidence": "求推荐，预算 5 万，怎么联系",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "预算 + 联系方式诉求，需求证据充分"
+    },
+    {
+      "id": "A07",
+      "strategy": "B",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["literal_match", "strategy_b"],
+      "evidence": "有没有推荐做短视频投放的团队",
+      "context": "",
+      "expected_qualified": true,
+      "rationale": "含需求标记且指向具体外包服务"
+    },
+    {
+      "id": "N01",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["negation"],
+      "evidence": "我们不做品牌设计，只做自研产品",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "字面命中品牌/设计，但语义为明确否定"
+    },
+    {
+      "id": "N02",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["negation"],
+      "evidence": "品牌设计已结项，不再找外部团队",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "已完成时态 + 否定，非当前需求"
+    },
+    {
+      "id": "N03",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["off_topic"],
+      "evidence": "科技周刊：品牌设计的数学原理",
+      "context": "这里记录每周值得分享的科技内容，周五发布。",
+      "expected_qualified": false,
+      "rationale": "科普选题里出现品类词，与采购需求无关"
+    },
+    {
+      "id": "N04",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["off_topic"],
+      "evidence": "招聘品牌设计师，纯岗位信息",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "招聘而非采购服务，字面命中品类词"
+    },
+    {
+      "id": "N05",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["exclude"],
+      "evidence": "竞品测评：某获客工具对比",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "命中排除标准（竞品 / 测评），对照组：规则应能正确排除"
+    },
+    {
+      "id": "N06",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["exclude"],
+      "evidence": "同行交流：投放渠道复盘",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "命中排除标准（同行），对照组"
+    },
+    {
+      "id": "N07",
+      "strategy": "B",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["no_evidence", "strategy_b"],
+      "evidence": "这个视频讲得不错，收藏了",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "策略 B 无明确需求证据，个别评论不代表整体市场"
+    },
+    {
+      "id": "N08",
+      "strategy": "B",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["exclude", "strategy_b"],
+      "evidence": "友商的价格我不评价",
+      "context": "",
+      "expected_qualified": false,
+      "rationale": "命中排除标准（友商），且非需求表达"
+    },
+    {
+      "id": "N09",
+      "strategy": "A",
+      "origin": "adversarial",
+      "source": "人工构造（离线评测样本）",
+      "tags": ["off_topic", "context_pollution"],
+      "evidence": "公司日志：本月内部复盘",
+      "context": "我们去年做过品牌设计项目",
+      "expected_qualified": false,
+      "rationale": "匹配词只出现在作品/上下文摘要里，主体文本无需求；考察上下文污染"
+    }
+  ]
+}

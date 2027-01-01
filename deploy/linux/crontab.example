@@ -1,0 +1,6 @@
+# /etc/cron.d/ai-lead 或 crontab -e 的示例；路径按实际部署调整
+# 每天 09:05 跑一轮：tick -> 日报 -> 周报 -> 备份 -> 巡检门禁
+5 9 * * * deploy /opt/ai-lead-system/deploy/linux/run-daily.sh >> /opt/ai-lead-system/logs/ops/cron.log 2>&1
+
+# 面板常驻（如不用 systemd）：可另配 @reboot
+# @reboot deploy cd /opt/ai-lead-system && python3 demo/server.py --port 8765 --no-browser >> logs/ops/panel.log 2>&1

@@ -1,0 +1,30 @@
+[project]
+name = "ai-lead-system"
+version = "0.6.1"
+description = "AI 获客工作台：线索发现、评分、草稿审核、联络状态机、回复回流、周报指标、云端模型设置（含密钥来源策略）与运行面板（0.6.1 口径）"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# 工程化清单：CI 的 lint 门禁配置。ruff 只启用致命规则子集（语法错误 / 未定义名 /
+# 无效比较等），避免一次性吞下全量风格债；mypy 为提示性门禁，随类型标注补齐再收紧。
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+exclude = ["__pycache__", "data", "reports", "logs", "backups", "ci", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "silent"
+check_untyped_defs = false
+warn_unused_ignores = false

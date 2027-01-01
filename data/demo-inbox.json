@@ -1,0 +1,15 @@
+{
+  "source": "demo-inbox",
+  "note": "本地演示用收件箱快照：由外部工具导出，仅业务字段，不含凭据",
+  "replies": [
+    {
+      "external_id": "demo-msg-20261229-001",
+      "platform": "fake",
+      "account_id": "me@example.com",
+      "channel": "email",
+      "target_id": "ops@example.com",
+      "body": "有兴趣，可以聊聊合作方案，本周方便发个报价吗？",
+      "received_at": "2026-12-29 21:00:00"
+    }
+  ]
+}

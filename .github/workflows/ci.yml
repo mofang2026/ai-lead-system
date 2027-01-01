@@ -1,0 +1,112 @@
+name: CI
+
+# 门禁顺序刻意由轻到重：
+#   单测（快、纯离线） → 验收（171 项、建全量状态） → 一致性巡检（读同一个库）
+# 巡检只读、不联网、不写外部平台，所以放在最后也不会污染验收状态。
+# 另设独立 lint job：ruff 为硬门禁（致命规则子集），mypy 暂为提示性门禁（工程化清单）。
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ruff + mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lint tools
+        run: python -m pip install --disable-pip-version-check ruff mypy
+
+      # 硬门禁：只启用致命规则子集（E9/F63/F7/F82，见 pyproject.toml），
+      # 语法错误、未定义名、无效断言等一律拦下；风格债不在本步骤里一次性清算。
+      - name: Ruff (fatal rules, hard gate)
+        run: python -m ruff check src tests demo
+
+      # 提示性门禁：主体尚未做完整类型标注，先跑起来暴露问题，不阻塞合入；
+      # 待类型标注补齐后去掉 continue-on-error 转为硬门禁（工程化清单后续项）。
+      - name: Mypy (advisory)
+        continue-on-error: true
+        run: python -m mypy src --no-error-summary
+
+  test:
+    name: unit + acceptance + health gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Show interpreter
+        run: python -V
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -q
+
+      # 验收会从零建库并跑通 P0–P3 全链路，产出一个"业务上合法"的库，
+      # 巡检再读这个库才有意义（空库只会得到一堆无调度/无报告的提示）。
+      - name: Acceptance selftest (fresh DB)
+        run: |
+          mkdir -p ci
+          python -m src.main --db ci/lead.db selftest
+
+      - name: Health gate (fail on error)
+        run: |
+          python -m src.main --db ci/lead.db health --fail-on error --json | tee ci/health.json
+
+      # 出口只做 dry-run：验证命令与消息口径可用，不出网、不需要任何凭据
+      - name: Notify dry-run (no network)
+        run: python -m src.main notify --channel dry-run --log-root logs
+
+      - name: Health summary in job summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          path = pathlib.Path("ci/health.json")
+          if not path.exists():
+              print("health.json 未生成（门禁步骤未执行或提前失败）")
+              raise SystemExit(0)
+          data = json.loads(path.read_text(encoding="utf-8"))
+          s = data["summary"]
+          print("## 一致性巡检")
+          print(f"- 结论：{'PASS' if data['ok'] else 'FAIL'}（--fail-on {data['fail_on']}）")
+          print(f"- {s['total']} 项 · 异常 {s['error']} · 注意 {s['warn']} · 提示 {s['info']} · 正常 {s['ok']} · 明细 {s['items']} 条")
+          bad = [c for c in data["checks"] if c["level"] in ("error", "warn")]
+          if bad:
+              print("")
+              print("| 级别 | 检查 | 命中 |")
+              print("| --- | --- | --- |")
+              for c in bad:
+                  print(f"| {c['level']} | {c['title']} | {len(c['items'])} |")
+          PY
+
+      - name: Upload health report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-report
+          path: ci/health.json
+          if-no-files-found: ignore
