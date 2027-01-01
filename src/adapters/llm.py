@@ -64,6 +64,21 @@ def _normalize_endpoint(value: str) -> str:
     value = (value or "").strip() or DEFAULT_ENDPOINT
     if not value.startswith(("http://", "https://")):
         value = "http://" + value
+    # Ollama 在 Windows 上常把 OLLAMA_HOST 设为 0.0.0.0[:port]（服务端监听所有
+    # 网卡，合法），但客户端直连 0.0.0.0 会得到 WinError 10049（地址无效）。
+    # IPv6 通配 :: / [::] 同理。翻译为回环地址，端口与路径保留。
+    parts = urlsplit(value)
+    host = (parts.hostname or "").strip().lower()
+    netloc = (parts.netloc or "").strip().lower()
+    wildcard = host in ("0.0.0.0", "::") or netloc.startswith("::")
+    if wildcard:
+        try:
+            port = f":{parts.port}" if parts.port else ""
+        except ValueError:
+            # 裸 ::[:port]：urlsplit 解析不出端口，从 netloc 尾段手工取
+            tail = netloc[2:]
+            port = f":{tail}" if tail and tail.isdigit() else ""
+        value = f"{parts.scheme}://127.0.0.1{port}{parts.path}"
     return value.rstrip("/")
 
 
@@ -129,24 +144,6 @@ class OllamaClient:
 
     def chat_json(self, system: str, user: str) -> dict[str, Any]:
         return parse_json_object(self.chat(system, user))
-
-
-def _normalize_endpoint(endpoint: str) -> str:
-    """把「监听型」地址翻译成客户端可达地址。
-
-    Ollama 在 Windows 上常把 OLLAMA_HOST 设为 `0.0.0.0[:port]`（服务端监听所有
-    网卡），对服务端合法，但客户端直连 0.0.0.0 会得到 WinError 10049（地址无效）。
-    翻译为回环地址；其余地址原样返回。
-    """
-    value = (endpoint or "").strip() or DEFAULT_ENDPOINT
-    parts = urlsplit(value if "://" in value else f"http://{value}")
-    host = (parts.hostname or "").strip().lower()
-    if host in ("0.0.0.0", "::", "[::]"):
-        # SplitResult 无 hostname 字段，手工重建 netloc（保留端口）
-        port = f":{parts.port}" if parts.port else ""
-        rebuilt = f"{parts.scheme}://127.0.0.1{port}{parts.path}"
-        return rebuilt.rstrip("/") or DEFAULT_ENDPOINT
-    return value.rstrip("/") or DEFAULT_ENDPOINT
 
 
 def ollama_from_env() -> OllamaClient:
