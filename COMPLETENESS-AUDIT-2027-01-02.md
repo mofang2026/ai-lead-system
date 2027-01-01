@@ -35,7 +35,7 @@
 ### 需要处理（本轮发现）
 | # | 问题 | 影响 | 建议 |
 |---|---|---|---|
-| 1 | ~~**未做 git 初始化**~~ → ✅ **已完成 2027-01-02**：`git init -b main` + 首个提交（123 文件 / 669 KiB），暂存清单经敏感文件审查（明文 Key、db、locks、.workbuddy 均未入库），工作区干净 | 版本历史与回滚能力已具备；CI 在推送远端后即可真实触发 |
+| 1 | ~~**未做 git 初始化**~~ → ✅ **已完成 2027-01-02**：`git init -b main` + 首个提交（123 文件 / 669 KiB）并已推送 GitHub（`origin/main` = `46a311c`，仓库公开），暂存清单经敏感文件审查（明文 Key、db、locks、.workbuddy 均未入库） | 版本历史与回滚能力已具备；CI 随 push 自动触发（lint + unit + acceptance + health gate） |
 | 2 | **`data/` 13 个历史脚手架库**（p1/p2/p3/w1/w3/verify/l2-smoke 等，共约 1.9MB） | 目录噪声，易误当生产库 | 归档到 `data/archive/` 或删除（demo-run.db、lead.db 保留） |
 | 3 | **配置文件存在外部写入**（23:37 面板保存、23:42 直接覆写 chat_path，`updated_at` 未变） | 说明有进程/同步机制绕过 `save_settings` 读写 `config/model_settings.json` | 排查同步来源；必要时加文件写者锁或机器绑定 |
 | 4 | **DeepSeek Key 疑似被多台机器共用**（用户反馈 + 402 余额不足） | 密钥暴露面大于预期 | 用户侧：平台核查调用记录、轮换 Key、清理其它机器同名环境变量（代码侧 0.6.1 已阻断本项目继承） |

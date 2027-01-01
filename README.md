@@ -1052,7 +1052,7 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 | 明确留白 | SSO、二次验证、口令复杂度与轮换、自助注册、审计防篡改、多租户、云端密钥静态加密 |
 | **0.6.0 云端模型设置（✅ 已完成 2027-01-01 夜）** | 设置视图 + `src/model_settings.py` + `src/adapters/cloud_llm.py` + 面板 3 接口 + `--judge cloud` / `model test`；三档预设、脱敏读出口、admin 权限与审计。详见「云端模型设置落地」 |
 | **0.6.1 密钥来源策略（✅ 已完成 2027-01-01 夜）** | `key_source = auto / file / env` 显式控制是否自动继承用户级环境变量密钥；公开视图新增 `key_env_name` / `env_key_present`，设置页醒目提示来源与处置建议。详见「密钥来源策略落地」 |
-| 工程化 | ✅ **清单已收口**：第 1 批 6 项（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警 / 版本口径）+ 第 2 批 2 项（迁移台账 010 `schema_migrations`、DAO 拆 6 个 repositories mixin，门面不变）。✅ git 已初始化（2027-01-02，`main` 分支首个提交 123 文件 / 669 KiB；`config/model_settings.json`、`data/*.db`、`reports/`、`logs/`、`.workbuddy/` 全部在忽略清单，明文 Key 零入库）；⏳ 剩余：mypy 由提示性门禁转硬门禁 |
+| 工程化 | ✅ **清单已收口**：第 1 批 6 项（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警 / 版本口径）+ 第 2 批 2 项（迁移台账 010 `schema_migrations`、DAO 拆 6 个 repositories mixin，门面不变）。✅ git 已初始化并推送 GitHub（2027-01-02，`main` 分支首个提交 123 文件 / 669 KiB，已推送至 https://github.com/mofang2026/ai-lead-system，CI 随 push 自动触发；`config/model_settings.json`、`data/*.db`、`reports/`、`logs/`、`.workbuddy/` 全部在忽略清单，明文 Key 零入库）；⏳ 剩余：mypy 由提示性门禁转硬门禁 |
 | 后续大项 | W8 Agent 编排层；真实 SMTP / 改 tyc-cli / Relay 网关（默认不启用，显式闸门） |
 | SMTP 真实发送 | `EmailChannel(transport="smtp")` 已实现但 CLI 默认不启用；需显式提供凭据与用户授权 |
 | 真实 tyc-cli 启用 | `TycCliAdapter` 已实现，需 `--adapter cli` 显式选择；安装与登录仍走用户闸门 |
