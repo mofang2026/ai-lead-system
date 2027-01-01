@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
+DEFAULT_PORT = urlsplit(DEFAULT_ENDPOINT).port or 11434
 DEFAULT_MODEL = "qwen3.5:4b"
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_NUM_PREDICT = 256
@@ -66,18 +67,19 @@ def _normalize_endpoint(value: str) -> str:
         value = "http://" + value
     # Ollama 在 Windows 上常把 OLLAMA_HOST 设为 0.0.0.0[:port]（服务端监听所有
     # 网卡，合法），但客户端直连 0.0.0.0 会得到 WinError 10049（地址无效）。
-    # IPv6 通配 :: / [::] 同理。翻译为回环地址，端口与路径保留。
+    # IPv6 通配 :: / [::] 同理。翻译为回环地址；原值未写端口时补默认端口
+    # （否则 http://127.0.0.1 会落到 80 端口，连接被拒）。
     parts = urlsplit(value)
     host = (parts.hostname or "").strip().lower()
     netloc = (parts.netloc or "").strip().lower()
     wildcard = host in ("0.0.0.0", "::") or netloc.startswith("::")
     if wildcard:
         try:
-            port = f":{parts.port}" if parts.port else ""
+            port = f":{parts.port}" if parts.port else f":{DEFAULT_PORT}"
         except ValueError:
             # 裸 ::[:port]：urlsplit 解析不出端口，从 netloc 尾段手工取
             tail = netloc[2:]
-            port = f":{tail}" if tail and tail.isdigit() else ""
+            port = f":{tail}" if tail and tail.isdigit() else f":{DEFAULT_PORT}"
         value = f"{parts.scheme}://127.0.0.1{port}{parts.path}"
     return value.rstrip("/")
 
