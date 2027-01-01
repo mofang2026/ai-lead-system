@@ -329,7 +329,10 @@ def cmd_discover(args: argparse.Namespace) -> int:
         platform="rss" if real else "fake",
         strategy=args.strategy,
         keyword=args.keyword,
-        post_url=None if real else args.post_url,
+        # post_url 一律透传：rss 契约不含评论读取，适配器会显式报
+        # CAPABILITY_MISSING；此前 rss 模式下硬置 None，导致用户明明传了
+        # --post-url 却收到误导性的「缺少 post_url」。
+        post_url=args.post_url,
         max_explore=args.max_explore,
     )
     if args.match_terms:
