@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPSConnection
 from typing import Any
@@ -130,9 +131,29 @@ class OllamaClient:
         return parse_json_object(self.chat(system, user))
 
 
+def _normalize_endpoint(endpoint: str) -> str:
+    """把「监听型」地址翻译成客户端可达地址。
+
+    Ollama 在 Windows 上常把 OLLAMA_HOST 设为 `0.0.0.0[:port]`（服务端监听所有
+    网卡），对服务端合法，但客户端直连 0.0.0.0 会得到 WinError 10049（地址无效）。
+    翻译为回环地址；其余地址原样返回。
+    """
+    value = (endpoint or "").strip() or DEFAULT_ENDPOINT
+    parts = urlsplit(value if "://" in value else f"http://{value}")
+    host = (parts.hostname or "").strip().lower()
+    if host in ("0.0.0.0", "::", "[::]"):
+        # SplitResult 无 hostname 字段，手工重建 netloc（保留端口）
+        port = f":{parts.port}" if parts.port else ""
+        rebuilt = f"{parts.scheme}://127.0.0.1{port}{parts.path}"
+        return rebuilt.rstrip("/") or DEFAULT_ENDPOINT
+    return value.rstrip("/") or DEFAULT_ENDPOINT
+
+
 def ollama_from_env() -> OllamaClient:
     """从环境变量构造客户端；CLI 参数优先级更高，由调用方覆盖。"""
-    endpoint = os.environ.get("LEAD_LLM_ENDPOINT") or os.environ.get("OLLAMA_HOST") or DEFAULT_ENDPOINT
+    endpoint = _normalize_endpoint(
+        os.environ.get("LEAD_LLM_ENDPOINT") or os.environ.get("OLLAMA_HOST")
+        or DEFAULT_ENDPOINT)
     raw_timeout = os.environ.get("LEAD_LLM_TIMEOUT", "")
     try:
         timeout = float(raw_timeout) if raw_timeout else DEFAULT_TIMEOUT
