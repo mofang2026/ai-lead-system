@@ -1118,3 +1118,5 @@ logs/audit/        超期 audit_log 按月归档（YYYY-MM.jsonl，prune --apply
 logs/verification/ P3 核验留痕与 logs/verification/raw/ 原始回包（运行态，gitignore）
 logs/platform/raw/ L2 平台原始回包引用（运行态，gitignore）
 ```
+
+> 详细使用手册见 `docs/USER-GUIDE.md`。
