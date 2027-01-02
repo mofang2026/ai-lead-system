@@ -101,7 +101,7 @@ class PlatformWrite:
         if failure is not None:
             self._event("preflight", platform, channel,
                         request_id=request.get("request_id"),
-                        error_code=failure.error["code"], detail="平台/通道组合未接入")
+                        error_code=(failure.error or {})["code"], detail="平台/通道组合未接入")
             return failure
         failure = self._guard(guard.assert_platform_target,
                               platform=platform, channel=channel,
@@ -109,7 +109,7 @@ class PlatformWrite:
         if failure is not None:
             self._event("preflight", platform, channel,
                         request_id=request.get("request_id"),
-                        error_code=failure.error["code"], detail="目标 ID 不符合工具说明")
+                        error_code=(failure.error or {})["code"], detail="目标 ID 不符合工具说明")
             return failure
         materials = self._materials_for(request)
         if materials is None:
@@ -123,13 +123,14 @@ class PlatformWrite:
         if failure is not None:
             self._event("preflight", platform, channel,
                         request_id=request.get("request_id"),
-                        error_code=failure.error["code"], detail="会话材料引用不合法")
+                        error_code=(failure.error or {})["code"], detail="会话材料引用不合法")
             return failure
-        ready = self.adapter.check_session(materials, platform=platform, channel=channel)
+        ready = self.adapter.check_session(
+            materials, platform=str(platform), channel=str(channel))
         self._event("preflight", platform, channel,
                     request_id=request.get("request_id"),
                     outcome="ready" if ready.ok else "gap",
-                    error_code=None if ready.ok else ready.error["code"],
+                    error_code=None if ready.ok else (ready.error or {})["code"],
                     detail="会话就绪；Relay 只算签名" if ready.ok else "前置材料缺口，分类上报")
         return ready
 

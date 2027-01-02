@@ -5,9 +5,9 @@ from typing import Any
 
 from src import errors, guard
 from src.result import Result
-from src.repositories._common import _now
+from src.repositories._common import _now, _RepositoryMixin
 
-class OutreachRepository:
+class OutreachRepository(_RepositoryMixin):
     # ---- 帖子互动去重 ------------------------------------------------
 
     def check_post(self, platform: str, post_url: str, strategy: str) -> Result:
@@ -96,7 +96,8 @@ class OutreachRepository:
     def list_contact_requests(self, *, state: str | None = None,
                               limit: int = 500) -> list[dict[str, Any]]:
         """只读联络请求列表（巡检 / 面板用）；默认按 id 升序，`state` 可选过滤。"""
-        sql, args = "SELECT * FROM contact_requests WHERE 1 = 1", []
+        sql = "SELECT * FROM contact_requests WHERE 1 = 1"
+        args: list[str | int] = []
         if state is not None:
             sql += " AND state = ?"
             args.append(state)

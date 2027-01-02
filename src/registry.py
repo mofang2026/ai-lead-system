@@ -137,6 +137,7 @@ class Registry:
         merged, failure = self.validate(spec, raw)
         if failure is not None:
             return failure
+        assert merged is not None  # validate 通过即必有合并参数
         denied = self._authorize(name, spec, merged)
         if denied is not None:
             return denied
@@ -181,6 +182,7 @@ class Registry:
 
     def _invoke(self, spec: ToolSpec, params: dict[str, Any]) -> Result:
         try:
+            assert spec.handler is not None  # 注册时必挂 handler；_authorize 已校验
             result = spec.handler(params)
         except Exception as exc:  # 统一收口，异常不泄漏到 Agent 上下文
             result = Result.failure(errors.DB_ERROR, f"{type(exc).__name__}: {exc}")

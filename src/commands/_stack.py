@@ -88,7 +88,7 @@ def make_judge(name: str | None = None, *, model: str | None = None,
             conf["model"] = model
         if timeout is not None:
             conf["timeout"] = float(timeout)
-        client = from_config(conf)
+        client: Any = from_config(conf)
         primary = LLMJudge(client)
         return FallbackJudge(primary, label=primary.label, model=client.model,
                              prompt_version=primary.prompt_version)
@@ -139,7 +139,7 @@ def make_inbox_adapter(name: str | None = None, *, file: str | Path | None = Non
     if resolved == "file" or (not resolved and path):
         if resolved == "file" and not path:
             raise ValueError("inbox 适配器为 file 时必须给 --inbox-file 或 INBOX_FILE")
-        return FileInboxAdapter(path, fail_with=fail_with)
+        return FileInboxAdapter(path or "", fail_with=fail_with)
     return FakeInboxAdapter(fail_with=fail_with)
 
 
@@ -185,6 +185,7 @@ def build_stack(db_path: str | Path, fail_with: str | None = None,
         log_root=log_root,
     )
     scheduler = Scheduler(dao, report_root=report_root, log_root=log_root, judge=judge)
+    vadapter: Any
     if verify_adapter == "cli":
         vadapter = TycCliAdapter(raw_root=(Path(log_root) / "verification" / "raw")
                                  if log_root else None)

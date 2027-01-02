@@ -5,9 +5,9 @@ from typing import Any
 
 from src import errors, guard
 from src.result import Result
-from src.repositories._common import LEAD_EVENT_COLUMNS, SCORE_COLUMNS, _now
+from src.repositories._common import LEAD_EVENT_COLUMNS, SCORE_COLUMNS, _now, _RepositoryMixin
 
-class LeadRepository:
+class LeadRepository(_RepositoryMixin):
     # ---- 潜客主体 ----------------------------------------------------
 
     def check_creator(self, platform: str, creator_id: str) -> Result:
@@ -166,7 +166,8 @@ class LeadRepository:
     def lead_priority(self, *, grade: str | None = None,
                       limit: int = 50) -> list[dict[str, Any]]:
         """只读 v_lead_priority：排序与建议动作，不构成授权、不产生写操作。"""
-        sql, args = "SELECT * FROM v_lead_priority", []
+        sql = "SELECT * FROM v_lead_priority"
+        args: list[str | int] = []
         if grade is not None:
             sql += " WHERE grade = ?"
             args.append(grade)
@@ -189,7 +190,8 @@ class LeadRepository:
 
     def list_lead_events(self, *, lead_id: int | None = None,
                          event_type: str | None = None) -> list[dict[str, Any]]:
-        sql, args = "SELECT * FROM lead_events WHERE 1 = 1", []
+        sql = "SELECT * FROM lead_events WHERE 1 = 1"
+        args: list[str | int] = []
         if lead_id is not None:
             sql += " AND lead_id = ?"
             args.append(lead_id)

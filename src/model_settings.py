@@ -236,7 +236,7 @@ def load_settings(root: str | Path) -> dict[str, Any]:
     return normalize(raw)
 
 
-def _env_api_key(cfg: dict[str, Any], e: dict[str, str]) -> tuple[str, str]:
+def _env_api_key(cfg: dict[str, Any], e: Any) -> tuple[str, str]:
     """返回 (环境变量里的密钥, 生效变量名)；变量名只取预设声明，不拼接、不猜测。"""
     override = e.get(ENV_API_KEY, "").strip()
     if override:
@@ -254,7 +254,7 @@ def key_source_mode(cfg: dict[str, Any]) -> str:
     return mode if mode in KEY_SOURCES else "auto"
 
 
-def resolve_api_key(cfg: dict[str, Any], env: dict[str, str] | None = None) -> str:
+def resolve_api_key(cfg: dict[str, Any], env: Any = None) -> str:
     """按 key_source 策略解析密钥；auto 保持历史行为（环境变量 > 配置文件）。
 
     file 模式下完全忽略环境变量——这是「不再自动继承用户级环境变量」的开关。

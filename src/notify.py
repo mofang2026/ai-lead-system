@@ -127,8 +127,7 @@ def from_env(env: Mapping[str, str] | None = None) -> Settings:
     except ValueError:
         timeout = 5.0
     try:
-        retries = int(e.get("NOTIFY_RETRIES") if e.get("NOTIFY_RETRIES") not in (None, "")
-                      else 2)
+        retries = int(e.get("NOTIFY_RETRIES") or 2)
     except ValueError:
         retries = 2
     try:
@@ -433,7 +432,7 @@ def flush_queue(settings: Settings, log_root: str | Path, *, at: datetime,
                 "at": stamp, "channel": settings.channel, "status": "expired",
                 "target": settings.target(), "subject": str(entry.get("subject") or ""),
                 "latency_ms": 0,
-                "queue_age_days": round((at - created).total_seconds() / 86400, 1),
+                "queue_age_days": round((at - (created or at)).total_seconds() / 86400, 1),
             })
             results.append({"subject": str(entry.get("subject") or ""), "status": "expired"})
             continue

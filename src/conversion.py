@@ -241,7 +241,7 @@ def write_feedback(summary: dict[str, Any], samples: list[dict[str, Any]],
     stamp = generated_at or datetime.now().astimezone().strftime("%y%m%d-%H%M%S")
     token = hashlib.sha256(f"{stamp}|{len(samples)}".encode("utf-8")).hexdigest()[:6]
     stem = f"conversion-{stamp.replace(' ', '-').replace(':', '')[-6:]}-{token}"
-    payload = {
+    payload: dict[str, Any] = {
         "generated_at": generated_at or _now(),
         "summary": summary,
         "samples": samples,

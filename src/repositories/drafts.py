@@ -5,9 +5,9 @@ from typing import Any
 
 from src import errors, guard
 from src.result import Result
-from src.repositories._common import DRAFT_COLUMNS, _now, _sha256_text
+from src.repositories._common import DRAFT_COLUMNS, _now, _sha256_text, _RepositoryMixin
 
-class DraftRepository:
+class DraftRepository(_RepositoryMixin):
     # ---- W4 联络草稿与审核闸门（迁移 006）--------------------------------
     # 唯一写入口：草稿由 DAO.create_draft() 具名写入（review_state 恒为 pending），
     # 审核由 DAO.review_draft() 显式推进。不自动审核、不自动联络、不改 contact_requests.state。
@@ -62,7 +62,8 @@ class DraftRepository:
 
     def list_drafts(self, *, lead_id: int | None = None,
                     review_state: str | None = None) -> list[dict[str, Any]]:
-        sql, args = "SELECT * FROM contact_drafts WHERE 1 = 1", []
+        sql = "SELECT * FROM contact_drafts WHERE 1 = 1"
+        args: list[str | int] = []
         if lead_id is not None:
             sql += " AND lead_id = ?"
             args.append(lead_id)

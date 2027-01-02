@@ -13,6 +13,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from src import errors, guard, router
 from src.adapters.fake import FakeReadAdapter
@@ -55,16 +56,16 @@ def run(args: argparse.Namespace) -> int:
 
         unknown = reg.call("no.such.tool", {})
         check("未知工具被注册表拒绝",
-              not unknown.ok and unknown.error and unknown.error["code"] == errors.UNKNOWN_TOOL)
+              bool(not unknown.ok and unknown.error and unknown.error["code"] == errors.UNKNOWN_TOOL))
 
         bad_id = dict(SAMPLE_CREATOR, creator_id="https://fake.example.com/u/10001")
         r_bad = reg.call("lead.record_creator", bad_id)
         check("短链当 creator_id 被拒绝",
-              not r_bad.ok and r_bad.error and r_bad.error["code"] == errors.INVALID_PARAMS)
+              bool(not r_bad.ok and r_bad.error and r_bad.error["code"] == errors.INVALID_PARAMS))
 
         over = reg.call("hunter.list_works", {"platform": "fake", "creator_id": "10001", "limit": 12})
         check("list_works limit 上限 10 生效",
-              not over.ok and over.error and over.error["code"] == errors.INVALID_PARAMS)
+              bool(not over.ok and over.error and over.error["code"] == errors.INVALID_PARAMS))
 
         works = reg.call("hunter.list_works", {"platform": "fake", "creator_id": "10001", "limit": 10})
         check("假适配器返回前 10 个作品", works.ok and len(works.data.get("works", [])) == 10)
@@ -72,7 +73,7 @@ def run(args: argparse.Namespace) -> int:
         failing = build_registry(dao, FakeReadAdapter(fail_with=errors.RATE_LIMITED))
         limited = failing.call("hunter.search", {"platform": "fake", "keyword": "品牌设计"})
         check("限频单独上报且不带无潜客结论",
-              not limited.ok and limited.error and limited.error["code"] == errors.RATE_LIMITED)
+              bool(not limited.ok and limited.error and limited.error["code"] == errors.RATE_LIMITED))
 
         post_rec = reg.call("lead.record_post", {
             "platform": "fake", "post_url": "https://fake.example.com/p/7001", "strategy": "B",
@@ -128,7 +129,7 @@ def run(args: argparse.Namespace) -> int:
         # ---- P2 验收（方案 §9 四条 + §10 反向必测）----
         log_root = Path(tmp) / "logs"
         p2_dao, p2_reg = build(Path(tmp) / "p2.db", log_root=log_root)
-        base = {
+        base: dict[str, Any] = {
             "platform": "fake", "account_id": "me@example.com",
             "target_id": "ops@example.com", "channel": "email",
             "content": "您好，看到您在找品牌视觉设计服务，想介绍我们的方案。",
@@ -169,21 +170,21 @@ def run(args: argparse.Namespace) -> int:
         check("v_contactable 排除已联络目标",
               all(r["creator_id"] != "ops@example.com" for r in p2_dao.contactable()))
         check("platform_ack 不写 replied=1",
-              p2_dao.mark_post_replied(
+              (p2_dao.mark_post_replied(
                   platform="fake", post_url="https://fake.example.com/p/7001",
                   strategy="B", request_id=rid,
-              ).error["code"] == errors.INVALID_PARAMS)
+              ).error or {})["code"] == errors.INVALID_PARAMS)
 
         dup = p2_reg.call("contact.confirm", {"request_id": rid, "content_hash": digest})
         check("已结案请求重复 confirm 被拒",
-              not dup.ok and dup.error["code"] == errors.DUPLICATE)
+              bool(not dup.ok and dup.error and dup.error["code"] == errors.DUPLICATE))
 
         # 预览内容篡改
         pv2 = p2_reg.call("contact.preview", dict(base, target_id="ceo@example.com"))
         bad = p2_reg.call("contact.confirm", {"request_id": pv2.data["request_id"],
                                               "content_hash": "0" * 64})
         check("预览内容篡改返回 PREVIEW_MISMATCH",
-              not bad.ok and bad.error["code"] == errors.PREVIEW_MISMATCH)
+              bool(not bad.ok and bad.error and bad.error["code"] == errors.PREVIEW_MISMATCH))
         # 未授权提交
         pv3 = p2_reg.call("contact.preview",
                           dict(base, target_id="hr@example.com", authorized=False))
@@ -191,13 +192,13 @@ def run(args: argparse.Namespace) -> int:
         noauth = p2_reg.call("contact.confirm", {"request_id": pv3.data["request_id"],
                                                  "content_hash": pv3.data["content_hash"]})
         check("未授权提交返回 AUTH_MISSING",
-              not noauth.ok and noauth.error["code"] == errors.AUTH_MISSING)
+              bool(not noauth.ok and noauth.error and noauth.error["code"] == errors.AUTH_MISSING))
         # 无来源帖子不编造 URL
         fab = p2_reg.call("contact.preview", dict(
             base, target_id="fake-source@example.com", has_real_source=False,
             source_url="https://fake.example.com/p/9999"))
         check("无真实来源时编造 source_url 被拒",
-              not fab.ok and fab.error["code"] == errors.INVALID_PARAMS)
+              bool(not fab.ok and fab.error and fab.error["code"] == errors.INVALID_PARAMS))
         # L2 已启用，但未接入组合须经 preflight 报缺口且不进入提交链
         l2 = p2_reg.call("contact.preview", dict(
             base, channel="dm", target_id="l2-gap@example.com"))
@@ -206,11 +207,11 @@ def run(args: argparse.Namespace) -> int:
         l2cf = p2_reg.call("contact.confirm", {
             "request_id": l2.data["request_id"], "content_hash": l2.data["content_hash"]})
         check("未接入组合经 preflight 报能力缺口且不推进状态",
-              not l2cf.ok and l2cf.error["code"] == errors.CAPABILITY_MISSING
-              and p2_dao.get_request(l2.data["request_id"])["state"] == "authorized")
+              bool(bool(not l2cf.ok and l2cf.error and l2cf.error["code"] == errors.CAPABILITY_MISSING)
+                  and (p2_dao.get_request(l2.data["request_id"]) or {})["state"] == "authorized"))
         manual = p2_reg.call("contact.preview", dict(base, channel="manual"))
         check("未启用通道 manual 显式报能力缺口",
-              not manual.ok and manual.error["code"] == errors.CAPABILITY_MISSING)
+              bool(not manual.ok and manual.error and manual.error["code"] == errors.CAPABILITY_MISSING))
         # 状态机不可跳级
         check("状态机禁止跳级 platform_ack → user_confirmed",
               not guard.can_transition("platform_ack", "user_confirmed"))
@@ -227,10 +228,10 @@ def run(args: argparse.Namespace) -> int:
         resend = unk_reg.call("contact.confirm", {"request_id": upv.data["request_id"],
                                                   "content_hash": upv.data["content_hash"]})
         check("unknown 重发被拒",
-              not resend.ok and resend.error["code"] == errors.UNKNOWN_RESULT)
+              bool(not resend.ok and resend.error and resend.error["code"] == errors.UNKNOWN_RESULT))
         bypass = unk_reg.call("contact.preview", dict(base, content="换内容试图绕过"))
         check("换 request_id 重发 unknown 被拒",
-              not bypass.ok and bypass.error["code"] == errors.DUPLICATE)
+              bool(not bypass.ok and bypass.error and bypass.error["code"] == errors.DUPLICATE))
 
         # 外部证据推进到用户核实结案，才允许 replied=1
         inter = Interaction(unk_dao)
@@ -240,7 +241,7 @@ def run(args: argparse.Namespace) -> int:
         check("business_response → user_confirmed 合法",
               p2_dao.set_state(rid, "user_confirmed").ok)
         check("用户核实结案证据等级 user-confirmed-app",
-              p2_dao.get_request(rid)["evidence_level"] == "user-confirmed-app")
+              (p2_dao.get_request(rid) or {})["evidence_level"] == "user-confirmed-app")
         marked = p2_dao.mark_post_replied(
             platform="fake", post_url="https://fake.example.com/p/7001",
             strategy="B", request_id=rid)
@@ -261,21 +262,21 @@ def run(args: argparse.Namespace) -> int:
         bad_type = p3_reg.call("schedule.register",
                                {"task_type": "monitor", "user_confirmed": True})
         check("非白名单任务类型被拒",
-              not bad_type.ok and bad_type.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_type.ok and bad_type.error and bad_type.error["code"] == errors.INVALID_PARAMS))
         no_confirm = p3_reg.call("schedule.register",
                                  {"task_type": "discover", "scope": {"strategy": "A"}})
         check("新增调度须用户确认",
-              not no_confirm.ok and no_confirm.error["code"] == errors.AUTH_MISSING)
+              bool(not no_confirm.ok and no_confirm.error and no_confirm.error["code"] == errors.AUTH_MISSING))
         check("未确认时不写调度记录", p3_dao.count_schedules() == 0)
         bad_scope = p3_reg.call("schedule.register", {
             "task_type": "discover", "scope": {"credential": "x"}, "user_confirmed": True})
         check("范围白名单拒绝凭据类字段",
-              not bad_scope.ok and bad_scope.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_scope.ok and bad_scope.error and bad_scope.error["code"] == errors.INVALID_PARAMS))
         bad_cron = p3_reg.call("schedule.register", {
             "task_type": "discover", "scope": {"strategy": "A"},
             "cron_expr": "0 9 * *", "user_confirmed": True})
         check("非法 cron 表达式被拒",
-              not bad_cron.ok and bad_cron.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_cron.ok and bad_cron.error and bad_cron.error["code"] == errors.INVALID_PARAMS))
 
         dreg = p3_reg.call("schedule.register", {
             "task_type": "discover", "scope": {"strategy": "A"},
@@ -371,7 +372,7 @@ def run(args: argparse.Namespace) -> int:
         check("日报不新增调度记录", p3_dao.count_schedules() == 2)
         bad_day = p3_reg.call("report.daily", {"date": "2026/12/28"})
         check("非法日报日期返回 INVALID_PARAMS",
-              not bad_day.ok and bad_day.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_day.ok and bad_day.error and bad_day.error["code"] == errors.INVALID_PARAMS))
         check("默认日期调用也成功", p3_reg.call("report.daily", {}).ok)
 
         # 单次联络不得自动写跟进表（§10 反向必测延伸，断言见第一块联络后）
@@ -393,7 +394,7 @@ def run(args: argparse.Namespace) -> int:
              {"target_id": "x", "due_at": "2026-12-29", "reason": "a" * 201}),
         ):
             r = p3_reg.call("followup.add", payload)
-            check(label, not r.ok and r.error["code"] == errors.INVALID_PARAMS)
+            check(label, bool(not r.ok and r.error and r.error["code"] == errors.INVALID_PARAMS))
         lst = p3_reg.call("followup.list", {"state": "pending"})
         check("followup.list 可按状态过滤",
               lst.ok and lst.data["count"] == len(p3_dao.list_follow_ups())
@@ -408,10 +409,10 @@ def run(args: argparse.Namespace) -> int:
         done = p3_reg.call("followup.resolve", {"id": fup.data["id"], "state": "done"})
         check("显式结案推进到 done",
               done.ok and done.data["state"] == "done"
-              and p3_dao.get_follow_up(fup.data["id"])["state"] == "done")
+              and (p3_dao.get_follow_up(fup.data["id"]) or {})["state"] == "done")
         check("重复结案返回 DUPLICATE",
-              p3_reg.call("followup.resolve",
-                          {"id": fup.data["id"], "state": "cancelled"}).error["code"]
+              (p3_reg.call("followup.resolve",
+                           {"id": fup.data["id"], "state": "cancelled"}).error or {})["code"]
               == errors.DUPLICATE)
         check("结案不联动待办状态",
               all(t["state"] == "pending" for t in p3_dao.list_todos()))
@@ -434,7 +435,7 @@ def run(args: argparse.Namespace) -> int:
         _, noquote_reg, _ = build_stack(Path(tmp) / "v9-noquote.db", log_root=v_log)
         pre_install = noquote_reg.call("verify.install", {"user_confirmed": True})
         check("未先展示额度不得安装",
-              not pre_install.ok and pre_install.error["code"] == errors.AUTH_MISSING)
+              bool(not pre_install.ok and pre_install.error and pre_install.error["code"] == errors.AUTH_MISSING))
         qt = v9_reg.call("verify.quote", {})
         check("未安装时先展示额度与计费",
               qt.ok and qt.data["phase"] == "quota_shown" and qt.data["quota_shown"],
@@ -470,13 +471,13 @@ def run(args: argparse.Namespace) -> int:
               and "核验通过" not in unclear.data["note"])
         bad_company = v9_reg.call("verify.query", {"company": "https://example.com/x"})
         check("企业名称为 URL 被拒",
-              not bad_company.ok and bad_company.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_company.ok and bad_company.error and bad_company.error["code"] == errors.INVALID_PARAMS))
         bad_head = v9_reg.call("verify.query", {"company": "某某科技有限公司", "head": 0})
         check("head 越界被拒",
-              not bad_head.ok and bad_head.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_head.ok and bad_head.error and bad_head.error["code"] == errors.INVALID_PARAMS))
         bad_dim = v9_reg.call("verify.query", {"company": "某某科技有限公司", "dimension": "all"})
         check("核验维度白名单生效",
-              not bad_dim.ok and bad_dim.error["code"] == errors.INVALID_PARAMS)
+              bool(not bad_dim.ok and bad_dim.error and bad_dim.error["code"] == errors.INVALID_PARAMS))
 
         ok = v9_reg.call("verify.query", {"company": "某某科技有限公司"})
         check("信用代码/企业全称核验成功并留痕",
@@ -601,17 +602,17 @@ def run(args: argparse.Namespace) -> int:
         prep_no = p4_reg.call("platform.prepare", {
             "platform": "douyin", "channel": "dm", "session_ref": "sess-1"})
         check("未确认登记返回 AUTH_MISSING",
-              not prep_no.ok and prep_no.error["code"] == errors.AUTH_MISSING)
+              bool(not prep_no.ok and prep_no.error and prep_no.error["code"] == errors.AUTH_MISSING))
         prep_bad = p4_reg.call("platform.prepare", {
             "platform": "kuaishou", "channel": "dm", "session_ref": "sess-1",
             "user_confirmed": True})
         check("未接入平台显式报能力缺口",
-              not prep_bad.ok and prep_bad.error["code"] == errors.CAPABILITY_MISSING)
+              bool(not prep_bad.ok and prep_bad.error and prep_bad.error["code"] == errors.CAPABILITY_MISSING))
         prep_secret = p4_reg.call("platform.prepare", {
             "platform": "douyin", "channel": "dm", "session_ref": "sess-1",
             "signing_ref": "Bearer abc123", "user_confirmed": True})
         check("引用名不得粘贴凭据值",
-              not prep_secret.ok and prep_secret.error["code"] == errors.INVALID_PARAMS)
+              bool(not prep_secret.ok and prep_secret.error and prep_secret.error["code"] == errors.INVALID_PARAMS))
         prep = p4_reg.call("platform.prepare", {
             "platform": "douyin", "channel": "dm", "session_ref": "douyin-main-01",
             "signing_ref": "relay-sign-01", "ofb_key_ref": "ofb-ref-01",
@@ -639,7 +640,7 @@ def run(args: argparse.Namespace) -> int:
             stop_ok = exc.code == errors.CAPTCHA_REQUIRED
         check("验证码按工具返回停止，不自动解验证码或换渠道重试", stop_ok)
 
-        l2base = {
+        l2base: dict[str, Any] = {
             "platform": "douyin", "account_id": "acct-01", "target_id": "12345678901",
             "channel": "dm", "content": "您好，看到您在找品牌视觉设计服务，想介绍我们的方案。",
             "target_type": "creator", "authorized": True,
@@ -678,7 +679,7 @@ def run(args: argparse.Namespace) -> int:
             "request_id": cpv.data["request_id"], "content_hash": cpv.data["content_hash"]})
         check("验证码收口为 unknown 且错误码分列",
               ccf.ok and ccf.data["state"] == "unknown"
-              and cap_dao.get_request(cpv.data["request_id"])["error_code"]
+              and (cap_dao.get_request(cpv.data["request_id"]) or {})["error_code"]
               == errors.CAPTCHA_REQUIRED, "" if ccf.ok else ccf.to_json())
         check("unknown 重发被拒（不换渠道/账号重试）",
               not cap_reg.call("contact.confirm", {
@@ -696,15 +697,15 @@ def run(args: argparse.Namespace) -> int:
         gcf = gap_reg.call("contact.confirm", {
             "request_id": gpv.data["request_id"], "content_hash": gpv.data["content_hash"]})
         check("签名材料缺口分类上报且不推进提交链",
-              not gcf.ok and gcf.error["code"] == errors.SIGNING_MATERIAL_MISSING
-              and gap_dao.get_request(gpv.data["request_id"])["state"] == "authorized")
+              bool(not gcf.ok and gcf.error and gcf.error["code"] == errors.SIGNING_MATERIAL_MISSING)
+              and (gap_dao.get_request(gpv.data["request_id"]) or {})["state"] == "authorized")
 
         # Relay 适配器缺配置分类报缺口，不改走浏览器补造
         relay_check = RelayPlatformAdapter(env={}).check_session(
             {"session_ref": "sess-1", "signing_ref": "sign-1"},
             platform="douyin", channel="dm")
         check("Relay 适配器缺 OFB_KEY 报对应缺口，不切本地签名",
-              not relay_check.ok and relay_check.error["code"] == errors.CAPABILITY_MISSING)
+              bool(not relay_check.ok and relay_check.error and relay_check.error["code"] == errors.CAPABILITY_MISSING))
         check("L2 路由与能力包可按需加载",
               router.route("配置会话池与签名材料")["pack"] == "workflows/platform_write.md"
               and "Relay" in router.load_pack("workflows/platform_write.md"))

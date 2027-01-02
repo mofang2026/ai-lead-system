@@ -43,6 +43,6 @@ class Result:
         }
 
     def to_json(self, **kwargs: Any) -> str:
-        options = {"ensure_ascii": False, "indent": 2}
+        options: dict[str, Any] = {"ensure_ascii": False, "indent": 2}
         options.update(kwargs)
         return json.dumps(self.to_dict(), **options)

@@ -30,7 +30,7 @@ import shutil
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from src import errors
 from src.result import Result
@@ -176,7 +176,7 @@ def mask_target(value: Any) -> str:
     return f"{key}={_sha256_hex(s)[:8]}"
 
 
-_MASKERS = {
+_MASKERS: dict[str, Callable[[str], Any]] = {
     "name": mask_name,
     "email": mask_email,
     "url": mask_url,

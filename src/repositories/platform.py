@@ -5,9 +5,9 @@ from typing import Any
 
 from src import errors, guard
 from src.result import Result
-from src.repositories._common import _now
+from src.repositories._common import _now, _RepositoryMixin
 
-class PlatformRepository:
+class PlatformRepository(_RepositoryMixin):
     # ---- L2 平台写操作（迁移 004）--------------------------------------
     # 只存引用名与脱敏审计，不存 Cookie/token/OFB_KEY 值或平台原始回包。
 
@@ -24,7 +24,9 @@ class PlatformRepository:
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (action, platform, channel, request_id, outcome, error_code, detail),
             )
-        return cur.lastrowid
+        lastrowid = cur.lastrowid
+        assert lastrowid is not None  # INSERT 必产生 rowid
+        return lastrowid
 
     def list_platform_events(self, action: str | None = None) -> list[dict[str, Any]]:
         sql, args = "SELECT * FROM platform_write_events", []
@@ -142,7 +144,9 @@ class PlatformRepository:
                 "INSERT INTO verification_events (action, company, detail) VALUES (?, ?, ?)",
                 (action, company, detail),
             )
-        return cur.lastrowid
+        lastrowid = cur.lastrowid
+        assert lastrowid is not None  # INSERT 必产生 rowid
+        return lastrowid
 
     def list_verification_events(self, action: str | None = None) -> list[dict[str, Any]]:
         sql, args = "SELECT * FROM verification_events", []

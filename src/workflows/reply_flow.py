@@ -148,6 +148,7 @@ class ConversionWorkflow:
             return Result.failure(errors.INVALID_PARAMS, f"线索不存在：{lead_id}")
         occurred_at = str(p.get("occurred_at") or "").strip() or _now()
         currency = str(p.get("currency") or "CNY").strip() or "CNY"
+        assert lead_id is not None  # 已反查到线索才会登记
         row = {
             "conversion_id": conversion.stable_conversion_id(
                 lead_id=lead_id, outcome=outcome, occurred_at=occurred_at),

@@ -189,7 +189,7 @@ def run_checks(dao, *, report_root: str | Path | None = None,
     # 11. 线索发现报告是否新鲜
     last = latest_report_date(report_root)
     last_days = (now.date() - last).days if last else None
-    stale_report = last is None or last_days > _STALE_REPORT_DAYS
+    stale_report = last is None or (last_days or 0) > _STALE_REPORT_DAYS
     add("stale-report", "warn" if stale_report else "ok",
         "线索发现报告是新的",
         f"reports/ 里最近一份发现报告超过 {_STALE_REPORT_DAYS} 天：采集或调度可能没跑。",

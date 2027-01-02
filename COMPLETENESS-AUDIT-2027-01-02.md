@@ -43,7 +43,7 @@
 ### 可延后（工程化收尾）
 | # | 问题 | 说明 |
 |---|---|---|
-| 5 | mypy 仍为提示性门禁 | 主体未做完整类型标注；转硬需先补标注 |
+| 5 | ~~mypy 仍为提示性门禁~~ → ✅ **已完成 2027-01-02**：`_RepositoryMixin` 混入基类声明 connect/_guard/get_lead 等、Optional 收窄（assert / `or {}` / bool 包裹）、args 联合类型、payload 标注等；本机 mypy 实测 0 错误；CI 去掉 `continue-on-error` 转硬门禁 |
 | 6 | `src/main.py` 1402 行偏大 | cmd_* 25 个函数同文件；可再拆 commands/ 包，非紧急 |
 | 7 | ~~三处 "replies" 命名~~ → ✅ **已完成 2027-01-02**：`src/replies.py`→`src/inbox.py`（收件箱适配与归一化）、`repositories/replies.py`→`repositories/inbound_replies.py`（表对齐）、`workflows/reply_conversion.py`→`workflows/reply_flow.py`（编排）；全部导入、属性引用、模块自述、README 当前口径同步，历史变更记录保留原文 |
 | 8 | 面板 `HEAD /` 返回 501 | 探活噪音，无功能影响；可补 do_HEAD 返回 200 |

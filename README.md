@@ -3,7 +3,7 @@
 对应方案文档：`../plan-a-ai-lead-system.md`（§4 数据模型、§5 工具注册表、§7 编排、§8 护栏、§9 分期）。
 **P0 退出条件**：无真实平台调用即可跑通全链路；**P2 退出条件**：完成一条端到端邮件联络并留痕；**P3 三轮范围**：cron 两类任务 + 日报与跟进表工具入口 + #9 企业核验；**L2**：平台私信/评论写操作已启用（独立决策项）。均已满足，方案 §9 交付物全部落地，L2 以「适配层 + 闸门」方式启用。
 
-**当前交付（0.6.1 密钥来源策略后口径）**：`PRAGMA user_version = 10`、22 张表 + 4 个视图（`v_contactable` / `v_lead_priority` / `v_conversion_trace` / `v_audit_denied`）、**41 个工具**、`unittest` **612/612**、`selftest` **171/171**、`health` **18 项**（业务 13 + 趋势 2 + 账号/权限 3）。在 P0–P3/L2 之后依次交付了：W1（真实 RSS 读适配器）、W2/W2b/W2c（判定器评测与双集对比）、W3（评分）、W4（草稿 + 审核闸门）、W5（审核台面板）、W6（回复检测与转化回流）、**A 档（线上地基：WAL / 原子迁移 / 写锁 / 备份恢复 / 定时任务）**、**B 档（账号 / 角色 / 审计，迁移 008）**、**第 0 步（面板身份不缓存 + 口径统一 + `auth-perm` 巡检）**、**第 1 步（PII 脱敏 / 保留期 / 删除权，迁移 009）**、**第 2 步（周报指标 + 趋势阈值告警）**、**第 3 步（只读 IMAP 回复入口 + `inbound_replies` 保留期）**、**第 4 步（登录限速持久化 + 快照服务端分页 / 按需正文）**、**工程化清单第 1 批**（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警修复 / 版本口径对齐）、**工程化清单第 2 批**（迁移台账 010 + DAO 拆 repositories，见文末两节）、**0.6.0 云端模型设置**（DeepSeek / 硅基流动 / 自定义，见文末「云端模型设置落地」）、**0.6.1 密钥来源策略**（`key_source` 显式控制是否继承环境变量，见文末「密钥来源策略落地」）。最近一次全项目复核与下一步计划见文末「复核结论与下一步计划」。
+**当前交付（0.6.1 密钥来源策略后口径）**：`PRAGMA user_version = 10`、22 张表 + 4 个视图（`v_contactable` / `v_lead_priority` / `v_conversion_trace` / `v_audit_denied`）、**41 个工具**、`unittest` **616/616**、`selftest` **171/171**、`health` **18 项**（业务 13 + 趋势 2 + 账号/权限 3）。在 P0–P3/L2 之后依次交付了：W1（真实 RSS 读适配器）、W2/W2b/W2c（判定器评测与双集对比）、W3（评分）、W4（草稿 + 审核闸门）、W5（审核台面板）、W6（回复检测与转化回流）、**A 档（线上地基：WAL / 原子迁移 / 写锁 / 备份恢复 / 定时任务）**、**B 档（账号 / 角色 / 审计，迁移 008）**、**第 0 步（面板身份不缓存 + 口径统一 + `auth-perm` 巡检）**、**第 1 步（PII 脱敏 / 保留期 / 删除权，迁移 009）**、**第 2 步（周报指标 + 趋势阈值告警）**、**第 3 步（只读 IMAP 回复入口 + `inbound_replies` 保留期）**、**第 4 步（登录限速持久化 + 快照服务端分页 / 按需正文）**、**工程化清单第 1 批**（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警修复 / 版本口径对齐）、**工程化清单第 2 批**（迁移台账 010 + DAO 拆 repositories，见文末两节）、**0.6.0 云端模型设置**（DeepSeek / 硅基流动 / 自定义，见文末「云端模型设置落地」）、**0.6.1 密钥来源策略**（`key_source` 显式控制是否继承环境变量，见文末「密钥来源策略落地」）。最近一次全项目复核与下一步计划见文末「复核结论与下一步计划」。
 
 ## 环境
 
@@ -86,7 +86,7 @@ NOTIFY_WEBHOOK_KIND=feishu python -m src.main notify
 - 第 1 步起 `notify` 发送/入队前先过 `privacy.scrub_text`（邮箱、URL、已知昵称兜底脱敏），主题与正文都不带原文；
 - 缺配置时 `notify` 退出码 2 并直接说明缺哪个变量。
 
-**CI**：`.github/workflows/ci.yml` 的 `test` job 依次跑「单测（558 条）→ 从零建库的 171 项验收 → 同一库上的一致性巡检（18 项）」，巡检以 `--fail-on error` 收口，并把 JSON 报告写入 job summary 与 artifact；另有独立 `lint` job（工程化清单第 1 批）：`ruff check src tests demo` 为硬门禁（致命规则子集，配置在 `pyproject.toml`）、`mypy src` 暂为提示性门禁（`continue-on-error`，待类型标注补齐后收紧）。新增检查项只需在 `src/health.py::run_checks()` 加一条，并在 `tests/test_health_gate.py` 补一条「构造脏数据 → 必须报 error」的用例。
+**CI**：`.github/workflows/ci.yml` 的 `test` job 依次跑「单测（558 条）→ 从零建库的 171 项验收 → 同一库上的一致性巡检（18 项）」，巡检以 `--fail-on error` 收口，并把 JSON 报告写入 job summary 与 artifact；另有独立 `lint` job（工程化清单第 1 批）：`ruff check src tests demo` 为硬门禁（致命规则子集，配置在 `pyproject.toml`）、`mypy src` 为**硬门禁**（类型标注已补齐，错误即阻断合入）。新增检查项只需在 `src/health.py::run_checks()` 加一条，并在 `tests/test_health_gate.py` 补一条「构造脏数据 → 必须报 error」的用例。
 
 ### 线上地基（备份 / 恢复 / 写锁 / 定时任务）
 
@@ -946,11 +946,11 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 | 同名模块改名 | `src/workflows/replies.py` → `src/workflows/reply_conversion.py`；同步 `main.py` / `registry.py` / 2 个测试 / 本文目录 | 消除 `src/replies.py` 与编排层同名；导入路径四处收敛 |
 | 抽 `src/selftest.py` | `cmd_selftest`（701 行）整段搬到 `src/selftest.py::run`；`main.py` 只留 4 行薄封装（函数内延迟导入避免循环） | `main.py` **2046 → 1348 行**；验收口径不变，`selftest` 仍 **171/171** |
 | `LICENSE` / `SECURITY.md` | MIT 许可证；安全策略含支持版本、设计红线、已知留白、事件响应顺序 | 合规底座补齐；如不打算开源可替换 LICENSE |
-| CI 加 `ruff` + `mypy` | `.github/workflows/ci.yml` 新增 `lint` job；`pyproject.toml` 加 `[tool.ruff]` / `[tool.mypy]` | ruff 为**硬门禁**（致命规则子集 `E9/F63/F7/F82`）；mypy 暂为**提示性门禁**（`continue-on-error`，主体尚未完整类型标注） |
+| CI 加 `ruff` + `mypy` | `.github/workflows/ci.yml` 新增 `lint` job；`pyproject.toml` 加 `[tool.ruff]` / `[tool.mypy]` | ruff 为**硬门禁**（致命规则子集 `E9/F63/F7/F82`）；mypy 为**硬门禁**（主体类型标注已补齐，本机实测 0 错误） |
 | 修 `llm.py` socket 泄漏 | `src/adapters/llm.py` 改用标准库 `http.client` 显式持有连接，`finally: conn.close()`；错误分类（timeout / http_error / connection / invalid_response / empty_content）不变 | 全量单测输出中唯一的 `ResourceWarning: unclosed <socket.socket>` 消失 |
 | 版本口径对齐 | `pyproject.toml` `version = 0.4.0` + 描述补当前口径；`PANEL_VERSION = "0.4.0 · 第 4 步工作台"`（仍是横幅与 `panel.version` 唯一来源）；测试改断言 `PANEL.PANEL_VERSION` | 不再用「W6 回复与转化」这类阶段名；`pyproject` 与面板说同一个版本（第 2 批升至 `0.5.0 · 工程化第 2 批`，0.6.0 升至 `0.6.0 · 云端模型设置`，0.6.1 升至 `0.6.1 · 密钥来源策略`） |
 
-**本机限制**：当前环境的 `pip` 自身异常且安装被安全策略拦截，`ruff` / `mypy` 未在本机实际运行；配置由 CI 的 Ubuntu + Python 3.12 环境安装并执行，本机以 `compileall` + 全量单测 / `selftest` / `health` 兜底。**mypy 提示性门禁**是有意保留的软门禁，待类型标注补齐后去掉 `continue-on-error` 转硬。
+**本机限制**：当前环境的 `pip` 自身异常且安装被安全策略拦截，`ruff` / `mypy` 未在本机实际运行；配置由 CI 的 Ubuntu + Python 3.12 环境安装并执行，本机以 `compileall` + 全量单测 / `selftest` / `health` 兜底。**mypy 硬门禁**已于 2027-01-02 落地：主体类型标注补齐（`_RepositoryMixin` 混入声明、Optional 收窄、args 联合类型等），本机 mypy 1.19 实测 0 错误，CI 去掉 `continue-on-error`。
 
 **验收**：`selftest` **171/171**；全量 `unittest` **558/558**；`tools` 41、`user_version=9`、`health` 18 项（demo-run.db PASS）；`python -W default::ResourceWarning -m unittest` 无未关闭 socket 告警。`tests/test_w2b_llm_judge.py` 25 条（含超时 / HTTP 500 / 连接失败分类）全过。
 
@@ -1052,7 +1052,7 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 | 明确留白 | SSO、二次验证、口令复杂度与轮换、自助注册、审计防篡改、多租户、云端密钥静态加密 |
 | **0.6.0 云端模型设置（✅ 已完成 2027-01-01 夜）** | 设置视图 + `src/model_settings.py` + `src/adapters/cloud_llm.py` + 面板 3 接口 + `--judge cloud` / `model test`；三档预设、脱敏读出口、admin 权限与审计。详见「云端模型设置落地」 |
 | **0.6.1 密钥来源策略（✅ 已完成 2027-01-01 夜）** | `key_source = auto / file / env` 显式控制是否自动继承用户级环境变量密钥；公开视图新增 `key_env_name` / `env_key_present`，设置页醒目提示来源与处置建议。详见「密钥来源策略落地」 |
-| 工程化 | ✅ **清单已收口**：第 1 批 6 项（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警 / 版本口径）+ 第 2 批 2 项（迁移台账 010 `schema_migrations`、DAO 拆 6 个 repositories mixin，门面不变）。✅ git 已初始化并推送 GitHub（2027-01-02，`main` 分支首个提交 123 文件 / 669 KiB，已推送至 https://github.com/mofang2026/ai-lead-system，CI 随 push 自动触发；`config/model_settings.json`、`data/*.db`、`reports/`、`logs/`、`.workbuddy/` 全部在忽略清单，明文 Key 零入库）；⏳ 剩余：mypy 由提示性门禁转硬门禁 |
+| 工程化 | ✅ **清单已收口**：第 1 批 6 项（改名 / 抽 `selftest.py` / LICENSE·SECURITY / CI `ruff`+`mypy` / socket 告警 / 版本口径）+ 第 2 批 2 项（迁移台账 010 `schema_migrations`、DAO 拆 6 个 repositories mixin，门面不变）。✅ git 已初始化并推送 GitHub（2027-01-02，`main` 分支首个提交 123 文件 / 669 KiB，已推送至 https://github.com/mofang2026/ai-lead-system，CI 随 push 自动触发；`config/model_settings.json`、`data/*.db`、`reports/`、`logs/`、`.workbuddy/` 全部在忽略清单，明文 Key 零入库）；✅ mypy 已由提示性门禁转硬门禁（2027-01-02：类型标注补齐，本机实测 0 错误，CI 去掉 `continue-on-error`） |
 | 后续大项 | W8 Agent 编排层；真实 SMTP / 改 tyc-cli / Relay 网关（默认不启用，显式闸门） |
 | SMTP 真实发送 | `EmailChannel(transport="smtp")` 已实现但 CLI 默认不启用；需显式提供凭据与用户授权 |
 | 真实 tyc-cli 启用 | `TycCliAdapter` 已实现，需 `--adapter cli` 显式选择；安装与登录仍走用户闸门 |
@@ -1106,7 +1106,7 @@ evals/        W2 冻结对照集 lead_judge_v1.json + W2c 扩充集 lead_judge_v
 demo/         W5 审核台 + W6 只读板块 + B 档登录 + 第 4 步分页/按需正文 + 第 2 批迁移台账卡片 + 0.6.0 设置视图：server.py（快照分页 + aggregates + migrations 台账 + model_settings 摘要 + /api/settings/model[/test] + /api/draft|reply 详情 + POST /api/action 白名单 + /api/auth/*）/ index.html / 可选 seed.py
 config/       model_settings.json（0.6.0 云端模型配置，可含明文 API Key，已 gitignore；由设置页写入，可用环境变量替代）
 deploy/       OPERATIONS.md 运维手册 + windows/ 任务计划与面板脚本 + linux/ run-daily.sh 与 crontab 示例
-.github/      workflows/ci.yml：lint（ruff 硬门禁 / mypy 提示性）+ 单测 → 从零建库 171 项验收 → 18 项巡检门禁（--fail-on error）
+.github/      workflows/ci.yml：lint（ruff / mypy 双硬门禁）+ 单测 → 从零建库 171 项验收 → 18 项巡检门禁（--fail-on error）
 LICENSE / SECURITY.md  MIT 许可证与安全策略（支持版本 / 红线 / 留白 / 事件响应）
 start-demo.bat 一键启动入口（cmd / bash 双解释器单文件）
 data/         lead.db、demo-run.db（运行态，gitignore；另有历次测试残留库，待 prune 清理）

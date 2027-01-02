@@ -3,7 +3,7 @@ name: CI
 # 门禁顺序刻意由轻到重：
 #   单测（快、纯离线） → 验收（171 项、建全量状态） → 一致性巡检（读同一个库）
 # 巡检只读、不联网、不写外部平台，所以放在最后也不会污染验收状态。
-# 另设独立 lint job：ruff 为硬门禁（致命规则子集），mypy 暂为提示性门禁（工程化清单）。
+# 另设独立 lint job：ruff 为硬门禁（致命规则子集），mypy 亦为硬门禁（标注已补齐）。
 
 on:
   push:
@@ -36,10 +36,8 @@ jobs:
       - name: Ruff (fatal rules, hard gate)
         run: python -m ruff check src tests demo
 
-      # 提示性门禁：主体尚未做完整类型标注，先跑起来暴露问题，不阻塞合入；
-      # 待类型标注补齐后去掉 continue-on-error 转为硬门禁（工程化清单后续项）。
-      - name: Mypy (advisory)
-        continue-on-error: true
+      # 硬门禁：类型标注已补齐（2027-01-02 工程化收尾），mypy 错误即阻断合入。
+      - name: Mypy (hard gate)
         run: python -m mypy src --no-error-summary
 
   test:

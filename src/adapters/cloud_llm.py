@@ -190,6 +190,7 @@ class CloudChatClient:
         body = json.dumps(self._payload(system, user), ensure_ascii=False).encode("utf-8")
         # 只有 https 目标才值得走隧道；http 目标保持原直连行为（云端端点在校验层已被限定为 https）
         proxy = resolve_proxy(host, port, self.proxy) if parts.scheme == "https" else None
+        conn: HTTPConnection | HTTPSConnection
         if proxy:
             proxy_host, proxy_port = proxy
             conn = HTTPSConnection(proxy_host, proxy_port, timeout=self.timeout)

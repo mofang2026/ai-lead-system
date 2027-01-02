@@ -65,7 +65,7 @@ def cmd_contact(args: argparse.Namespace) -> int:
                    platform_adapter=args.platform_adapter,
                    platform_outcome=args.platform_outcome,
                    platform_missing=args.platform_missing)
-    params: dict[str, Any] = {
+    params = {
         "platform": args.platform, "account_id": args.account_id,
         "target_id": args.target_id, "channel": args.channel,
         "content": args.content, "target_type": args.target_type,

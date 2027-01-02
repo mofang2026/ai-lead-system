@@ -251,7 +251,7 @@ _DIMENSION_FNS = (_demand, _match, _evidence, _identity, _completeness)
 
 def _empty_result(inp: ScoreInput, *, reason: str, blocked: bool) -> ScoreResult:
     dims = {d: 0 for d in DIMENSIONS}
-    payload = {
+    payload: dict[str, Any] = {
         "score_version": SCORE_VERSION, "dimensions": dims, "weights": WEIGHTS,
         "total": 0, "grade": "D", "reasons": [reason], "degraded": inp.degraded,
         "blocked": blocked, "action": suggested_action("D", degraded=inp.degraded),

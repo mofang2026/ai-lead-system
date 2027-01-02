@@ -9,10 +9,10 @@ from src import errors, guard
 from src.result import Result
 from src.repositories._common import (
     CONVERSION_COLUMNS, REPLY_COLUMNS, _CONVERSION_SNAPSHOT_COLUMNS,
-    _now, _sha256_text,
+    _RepositoryMixin, _now, _sha256_text,
 )
 
-class ReplyConversionRepository:
+class ReplyConversionRepository(_RepositoryMixin):
     # ---- W6 回复检测与转化回流（迁移 007）---------------------------------
     # 具名写入契约：
     #   1. record_reply() 同事务完成「回复入库 + platform_ack→business_response +
@@ -182,7 +182,7 @@ class ReplyConversionRepository:
                 if state == "platform_ack":
                     try:
                         lead_info = self._advance_business_response(
-                            conn, request_dict, reply_id=payload["reply_id"],
+                            conn, request_dict, reply_id=str(payload["reply_id"]),
                             operator=operator, note="收件箱回复回执驱动")
                     except guard.GuardError as exc:
                         return Result.failure(exc.code, exc.message)

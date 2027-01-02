@@ -5,9 +5,9 @@ from typing import Any
 
 from src import errors, guard
 from src.result import Result
-from src.repositories._common import _now
+from src.repositories._common import _now, _RepositoryMixin
 
-class OperationsRepository:
+class OperationsRepository(_RepositoryMixin):
     # ---- 调度与待办（P3）------------------------------------------------
 
     def list_schedules(self, *, enabled_only: bool = False) -> list[dict[str, Any]]:
@@ -61,7 +61,9 @@ class OperationsRepository:
                 "VALUES (?, ?, 'skipped', ?)",
                 (schedule_id, task_type, started_at),
             )
-        return cur.lastrowid
+        lastrowid = cur.lastrowid
+        assert lastrowid is not None  # INSERT 必产生 rowid
+        return lastrowid
 
     def finish_run(self, run_id: int, *, status: str, detail: str,
                    finished_at: str) -> None:

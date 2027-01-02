@@ -94,8 +94,8 @@ def verdict_from_payload(payload: Any) -> Verdict:
     return Verdict(
         qualified=qualified,
         reason=reason.strip()[:MAX_REASON_CHARS],
-        gap=gap.strip()[:MAX_REASON_CHARS],
-        topic=topic.strip()[:MAX_REASON_CHARS],
+        gap=(gap or "").strip()[:MAX_REASON_CHARS],
+        topic=(topic or "").strip()[:MAX_REASON_CHARS],
     )
 
 
