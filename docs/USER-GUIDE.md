@@ -1,7 +1,7 @@
 # ai-lead-system 使用文档
 
 > 版本口径：`0.6.1 · 密钥来源策略`（2027-01-02）
-> 验收口径：`unittest` 612/612、`selftest` 171/171、工具 41 个、`user_version=10`（22 表 + 4 视图）、`health` 18 项
+> 验收口径：`unittest` 622/622、`selftest` 171/171、工具 41 个、`user_version=10`（22 表 + 4 视图）、`health` 18 项
 > 仓库：https://github.com/mofang2026/ai-lead-system
 
 ---
@@ -217,6 +217,20 @@ strict 模式下写动作必须携带会话令牌（`--auth-token` 或 `LEAD_AUT
 - `/api/snapshot` 默认**脱敏视图**；`?raw=1` 仅 admin 并写 `privacy.view_raw` 审计。
 - 服务端分页：`?limit=&cursor=`（默认 100、上限 500），响应带 `page` 与全量 `aggregates`。
 - 草稿/回复只下发摘要（excerpt + 长度/哈希），正文按需 `/api/draft/<id>`、`/api/reply/<id>`。
+
+### 6.3.1 交互控制台与自定义关键词
+
+「运维与产物 → 交互控制台 · 现场执行 CLI」把 **19 条白名单只读命令**做成按钮，命令参数由服务端
+`demo/server.py` 的 `COMMANDS` 硬编码，点按钮返回真实 stdout（strict 模式下运行命令需 operator
+及以上角色）。控制台提供「关键词」输入框，**只放行 `keyword` 这一个参数**：
+
+- 仅 `discover` / `discover_software` 两条线索发现命令支持；填入即覆盖 `--keyword`，
+  留空则沿用命令自带关键词（品牌设计 / 软件开发）。
+- 服务端校验：必须是字符串、去空白后最长 60 字、不能以 `-` 开头（避免被 argparse 当成选项）、
+  不含控制字符；命令名仍必须在白名单内，其它命令带 `keyword` 返回 400。
+- argv 走 `subprocess` 参数列表、不拼 shell；`console.run` 审计只记动作 / 对象 / 结果，
+  不记关键词正文。
+- 面板内**不暴露**提交 / 发送类命令，也不接受 `--read-adapter`、`--judge` 等其它 CLI 参数。
 
 ### 6.4 面板写动作（4 条白名单，统一走注册表/guard）
 

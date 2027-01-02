@@ -338,6 +338,10 @@
     white-space:pre-wrap;word-break:break-word}
   pre.dark{background:#0d1420;color:#cfdcec;border-color:#1c2a3c}
   .btns{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+  .cmd-kw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+  .cmd-kw label{font-size:12px;color:var(--muted)}
+  .cmd-kw input{width:min(300px,60vw)}
+  .cmd-kw span{font-size:11px;color:var(--muted-2)}
 
   /* ---------- drawer ---------- */
   .drawer{position:fixed;inset:0 0 0 auto;width:min(520px,94vw);background:var(--panel);
@@ -680,6 +684,12 @@
       <div class="card">
         <h2><span class="dot"></span>交互控制台 · 现场执行 CLI<span class="tag" id="cmdTag"></span></h2>
         <div class="hint">白名单只读命令，全部可重复执行；输出为真实 stdout。执行会更新本地运行态。</div>
+        <div class="cmd-kw">
+          <label for="cmdKeyword">关键词</label>
+          <input id="cmdKeyword" type="text" maxlength="60" spellcheck="false" autocomplete="off"
+                 placeholder="如 软件开发；留空则用命令自带关键词">
+          <span>仅「线索发现」类命令支持自定义关键词，其余命令请留空。</span>
+        </div>
         <div class="btns" id="cmdBtns"></div>
         <div class="chips" id="runLog" style="margin-bottom:8px"></div>
         <pre id="cmdOut">点击上方任意命令，查看真实返回。</pre>
@@ -1882,14 +1892,17 @@ function runCommand(key, target) {
   out.style.display = "block";
   out.textContent = "执行中…";
   document.querySelectorAll(`[data-act="run"]`).forEach(b => b.disabled = true);
+  const kw = ($("cmdKeyword")?.value || "").trim();
+  const body = {name: key};
+  if (kw) body.keyword = kw;
   api("/api/run", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({name: key}),
+    body: JSON.stringify(body),
   })
     .then(r => r.json())
     .then(r => {
       const cmd = (S.commands || []).find(c => c.key === key);
-      out.textContent = `$ ${cmd ? cmd.cmd : key}\n[exit ${r.exit_code} · ${r.elapsed_ms} ms]\n\n${r.stdout || ""}${r.stderr ? "\n[stderr]\n" + r.stderr : ""}`;
+      out.textContent = `$ ${r.cmd || (cmd ? cmd.cmd : key)}\n[exit ${r.exit_code} · ${r.elapsed_ms} ms]\n\n${r.stdout || ""}${r.stderr ? "\n[stderr]\n" + r.stderr : ""}`;
       UI.runs = [{key, ok: !!r.ok, ms: r.elapsed_ms}, ...UI.runs].slice(0, 8);
       if (VIEW === "ops") $("runLog").innerHTML = UI.runs.map(x =>
         `<span class="chip ${x.ok ? "ok" : ""}">${esc(x.key)} · ${x.ok ? "ok" : "fail"} · ${x.ms}ms</span>`).join("");

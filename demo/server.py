@@ -186,6 +186,32 @@ COMMANDS: dict[str, list[str]] = {
 }
 
 
+# 控制台唯一允许界面传入的参数：线索发现的关键词。
+# 白名单命令仍由服务端硬编码，界面只能覆盖 --keyword，不能注入其它 CLI 选项；
+# argv 走 subprocess 参数列表（不拼 shell），keyword 以 - 开头会被 argparse
+# 误判成选项，故显式拒绝，并限制长度与控制字符。
+RUN_KEYWORD_COMMANDS = frozenset({"discover", "discover_software"})
+MAX_RUN_KEYWORD_CHARS = 60
+
+
+def validate_run_keyword(value: object) -> tuple[str | None, str | None]:
+    """返回 (关键词, 错误)；None 表示界面未填，沿用命令自带关键词。"""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, "关键词必须是字符串"
+    kw = value.strip()
+    if not kw:
+        return None, None
+    if len(kw) > MAX_RUN_KEYWORD_CHARS:
+        return None, f"关键词最长 {MAX_RUN_KEYWORD_CHARS} 字"
+    if kw.startswith("-"):
+        return None, "关键词不能以 - 开头"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in kw):
+        return None, "关键词不能含控制字符"
+    return kw, None
+
+
 # ---- W5：界面可发起的写动作白名单 ----------------------------------------
 # 设计口径（差距报告 C1 / W5 验收）：
 #   1. 只登记工具名 + 允许字段，参数先由 validate_action 严格校验，再交给注册表；
@@ -1094,11 +1120,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(name, str) or name not in COMMANDS:
                     self._json({"ok": False, "error": "命令不在白名单内"}, 400)
                     return
+                keyword, kw_err = validate_run_keyword(payload.get("keyword"))
+                if kw_err:
+                    self._json({"ok": False, "error": kw_err}, 400)
+                    return
+                if keyword is not None and name not in RUN_KEYWORD_COMMANDS:
+                    self._json({"ok": False, "error": "该命令不支持自定义关键词"}, 400)
+                    return
                 if AUTH["strict"] and account is not None and account.level < 2:
                     self._json({"ok": False, "code": "AUTH_DENIED",
                                 "error": "运行命令需要 operator 及以上角色"}, 403)
                     return
-                self._run(name)
+                self._run(name, keyword, account)
                 return
             self._action(payload, account)
         except (ValueError, UnicodeDecodeError) as exc:
@@ -1234,8 +1267,10 @@ class Handler(BaseHTTPRequestHandler):
                     "action": name, "count": len(results),
                     "operator": account.name if account else None, "calls": results})
 
-    def _run(self, key: str) -> None:
+    def _run(self, key: str, keyword: str | None = None, account=None) -> None:
         tail = list(COMMANDS[key])
+        if keyword is not None and "--keyword" in tail:
+            tail[tail.index("--keyword") + 1] = keyword
         if key == "contact_status":
             from src.dao import DAO
             with DAO(DB).connect() as conn:
@@ -1251,6 +1286,14 @@ class Handler(BaseHTTPRequestHandler):
         if key == "selftest" and out:
             lines = out.rstrip().splitlines()
             out = "\n".join(lines[-6:]) + f"\n（共 {len(lines)} 行，已折叠）"
+        # 审计只记动作 / 对象 / 结果，不记关键词正文（与 settings 审计口径一致）
+        if account is not None and AUTH["strict"]:
+            try:
+                auth_store().audit("console.run", operator=account.name,
+                                   role=account.role, target=key,
+                                   outcome="ok" if proc.returncode == 0 else "error")
+            except Exception:
+                pass
         self._json({"ok": proc.returncode == 0, "name": key,
                     "cmd": " ".join(argv[3:]), "elapsed_ms": int((time.time() - started) * 1000),
                     "exit_code": proc.returncode,

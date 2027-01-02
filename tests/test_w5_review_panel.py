@@ -537,5 +537,64 @@ class TestHeadProbe(W5PanelCase):
         self.assertEqual(status, 403)
 
 
+class TestConsoleKeyword(W5PanelCase):
+    """控制台自定义关键词：只放行 keyword，严格校验，白名单命令与只读边界不变。"""
+
+    def run_cmd(self, payload: dict) -> tuple[int, dict]:
+        req = urllib.request.Request(
+            self.base + "/api/run",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"X-Panel-Token": PANEL.SECURITY["token"],
+                     "Content-Type": "application/json"},
+            method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def test_validate_rules(self):
+        for value, want in (("软件开发", "软件开发"), ("  AI 工具  ", "AI 工具"),
+                            (None, None), ("", None), ("   ", None)):
+            got, err = PANEL.validate_run_keyword(value)
+            self.assertIsNone(err, f"{value!r}: {err}")
+            self.assertEqual(got, want)
+        for value in (123, ["软件开发"], "--strategy B", "-x",
+                      "a" * (PANEL.MAX_RUN_KEYWORD_CHARS + 1), "a\nb", "a\x00b"):
+            _, err = PANEL.validate_run_keyword(value)
+            self.assertIsNotNone(err, f"{value!r} 应被拒绝")
+
+    def test_keyword_overrides_discover(self):
+        code, body = self.run_cmd({"name": "discover", "keyword": "软件开发"})
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["ok"], body)
+        self.assertIn("--keyword 软件开发", body["cmd"])
+        self.assertNotIn("品牌设计", body["cmd"])
+
+    def test_empty_keyword_uses_command_default(self):
+        code, body = self.run_cmd({"name": "discover"})
+        self.assertEqual(code, 200, body)
+        self.assertIn("--keyword 品牌设计", body["cmd"])
+
+    def test_keyword_rejected_on_other_commands(self):
+        for name in ("tools", "selftest", "weekly"):
+            code, body = self.run_cmd({"name": name, "keyword": "软件开发"})
+            self.assertEqual(code, 400, (name, body))
+            self.assertIn("不支持自定义关键词", body["error"])
+
+    def test_invalid_keyword_rejected(self):
+        for kw in ("--strategy B", "a" * 61, "x\ny", 123):
+            code, body = self.run_cmd({"name": "discover", "keyword": kw})
+            self.assertEqual(code, 400, (kw, body))
+
+    def test_whitelist_still_closed(self):
+        code, body = self.run_cmd({"name": "contact.confirm", "keyword": "软件开发"})
+        self.assertEqual(code, 400)
+        self.assertIn("白名单", body["error"])
+        self.assertIn("discover_software", PANEL.COMMANDS)
+        self.assertEqual(PANEL.RUN_KEYWORD_COMMANDS,
+                         frozenset({"discover", "discover_software"}))
+
+
 if __name__ == "__main__":
     unittest.main()
