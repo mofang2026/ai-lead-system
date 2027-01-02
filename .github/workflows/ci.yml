@@ -28,8 +28,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # 版本锁定到 requirements-dev.txt：本机与 CI 用同一套 lint 工具版本，
+      # 避免新版 mypy/ruff 的规则变化让硬门禁在无人改动代码时突然失败。
       - name: Install lint tools
-        run: python -m pip install --disable-pip-version-check ruff mypy
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
 
       # 硬门禁：只启用致命规则子集（E9/F63/F7/F82，见 pyproject.toml），
       # 语法错误、未定义名、无效断言等一律拦下；风格债不在本步骤里一次性清算。

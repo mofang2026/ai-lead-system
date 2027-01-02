@@ -1,0 +1,6 @@
+# 开发/CI 门禁工具（与 .github/workflows/ci.yml 的 lint job 保持一致）
+# 运行时依赖为 0（见 pyproject.toml [project].dependencies），这里只装静态检查工具。
+# 本机复现：python -m pip install -r requirements-dev.txt
+# 2027-01-02 实测：mypy 1.19.1 / ruff 0.14.10 在 src tests demo 上均为 0 错误。
+mypy==1.19.1
+ruff==0.14.10
