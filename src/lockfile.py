@@ -38,7 +38,9 @@ def _try_acquire(handle) -> bool:
         if os.name == "nt":
             import msvcrt
             handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            # mypy 按运行平台裁剪 os.name 分支：Windows 只查 fcntl 分支、Linux 只查
+            # msvcrt 分支，故两边平台专有属性都要豁免，否则 CI 的 Linux 硬门禁会挂。
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
         else:
             import fcntl
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined]
@@ -52,7 +54,7 @@ def _release(handle) -> None:
         if os.name == "nt":
             import msvcrt
             handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
         else:
             import fcntl
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
