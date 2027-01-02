@@ -19,7 +19,8 @@ from src.repositories._common import (
     CONVERSION_COLUMNS, DRAFT_COLUMNS, LEAD_EVENT_COLUMNS, REPLY_COLUMNS,
     SCORE_COLUMNS, _CONVERSION_SNAPSHOT_COLUMNS, _now, _sha256_text,
 )
-from src.repositories import drafts, leads, operations, outreach, platform, replies
+from src.repositories import (drafts, inbound_replies, leads,
+                                operations, outreach, platform)
 
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "sql"
 
@@ -38,7 +39,7 @@ def _sql_literal(value: str) -> str:
 
 
 class DAO(leads.LeadRepository, outreach.OutreachRepository,
-          drafts.DraftRepository, replies.ReplyConversionRepository,
+          drafts.DraftRepository, inbound_replies.ReplyConversionRepository,
           operations.OperationsRepository, platform.PlatformRepository):
     """门面：领域能力由 repositories mixin 提供，本类负责连接与迁移。"""
     def __init__(self, db_path: str | Path) -> None:

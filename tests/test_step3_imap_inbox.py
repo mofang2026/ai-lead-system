@@ -18,7 +18,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from unittest import mock
 
-from src import errors, privacy, replies
+from src import errors, privacy, inbox
 from src.adapters.fake import FakeReadAdapter
 from src.adapters.imap_inbox import (
     ENV_ACCOUNT, ENV_FOLDER, ENV_HOST, ENV_PASSWORD, ENV_PLATFORM, ENV_PORT,
@@ -26,7 +26,7 @@ from src.adapters.imap_inbox import (
 )
 from src.dao import DAO
 from src.main import build_stack, make_inbox_adapter
-from src.workflows.reply_conversion import ReplyWorkflow
+from src.workflows.reply_flow import ReplyWorkflow
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = "ops@example.com"
@@ -234,7 +234,7 @@ class ParseMessageTest(unittest.TestCase):
         item, reason = parse_message(raw, uid="14")
         self.assertIsNone(reason)
         assert item is not None
-        self.assertLessEqual(len(item["body"]), replies.MAX_BODY_CHARS)
+        self.assertLessEqual(len(item["body"]), inbox.MAX_BODY_CHARS)
         self.assertTrue(item["body"].endswith("…[截断]"))
 
     def test_missing_date_leaves_received_at_blank(self):
@@ -503,7 +503,7 @@ class WorkflowIntegrationTest(unittest.TestCase):
 
     def test_workflow_without_adapter_still_fake(self):
         workflow = ReplyWorkflow(self.dao, None)
-        self.assertIsInstance(workflow.inbox, replies.FakeInboxAdapter)
+        self.assertIsInstance(workflow.inbox, inbox.FakeInboxAdapter)
 
 
 # ---------------------------------------------------------------------------
@@ -523,7 +523,7 @@ class CliAndRetentionTest(unittest.TestCase):
                 " target_id, match_status, body, body_hash, intent, received_at)"
                 " VALUES (?, 'email', 'email', ?, 'ops@example.com', 'unmatched', ?, ?,"
                 " 'positive', ?)",
-                (reply_id, f"ext-{reply_id}", body, replies.sha256_text(body), received_at))
+                (reply_id, f"ext-{reply_id}", body, inbox.sha256_text(body), received_at))
 
     def test_cli_reply_poll_imap_without_env_is_capability_missing(self):
         result = run_cli("--db", str(self.db), "reply", "poll", "--inbox", "imap",
@@ -564,7 +564,7 @@ class CliAndRetentionTest(unittest.TestCase):
         self.assertEqual(applied["replies"]["scrubbed"], 1)
         old = self.dao.get_reply("rpl-old")
         self.assertEqual(old["body"], privacy.REDACTED)
-        self.assertEqual(old["body_hash"], replies.sha256_text("旧回复正文"),
+        self.assertEqual(old["body_hash"], inbox.sha256_text("旧回复正文"),
                          "必须保留 body_hash 作为哈希锚点")
         self.assertEqual(old["match_status"], "unmatched")
         self.assertEqual(self.dao.get_reply("rpl-new")["body"], "新回复正文")

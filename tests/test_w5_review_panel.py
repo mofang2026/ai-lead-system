@@ -495,5 +495,47 @@ class TestAuthorizationGate(W5PanelCase):
         self.assertNotIn(CONTENT, json.dumps(s, ensure_ascii=False))
 
 
+class TestHeadProbe(W5PanelCase):
+    """HEAD 探活：只回头不带 body；/ 与 /api/health 回 200，其余 404。"""
+
+    def head(self, path: str):
+        req = urllib.request.Request(self.base + path, headers=self._headers(),
+                                     method="HEAD")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers, exc.read()
+
+    def test_root_head_200_no_body(self):
+        status, headers, body = self.head("/")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers.get("Content-Type", ""))
+        self.assertGreater(int(headers.get("Content-Length", 0)), 0)
+        self.assertEqual(body, b"", "HEAD 不应返回 body")
+
+    def test_health_head_200_no_body(self):
+        status, headers, body = self.head("/api/health")
+        self.assertEqual(status, 200)
+        self.assertIn("application/json", headers.get("Content-Type", ""))
+        self.assertGreater(int(headers.get("Content-Length", 0)), 0)
+        self.assertEqual(body, b"")
+
+    def test_unknown_head_404(self):
+        status, _, body = self.head("/api/not-exist")
+        self.assertEqual(status, 404)
+        self.assertEqual(body, b"")
+
+    def test_bad_host_head_denied(self):
+        req = urllib.request.Request(self.base + "/", headers={"Host": "evil.example.com"},
+                                     method="HEAD")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        self.assertEqual(status, 403)
+
+
 if __name__ == "__main__":
     unittest.main()

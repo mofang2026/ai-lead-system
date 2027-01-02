@@ -14,12 +14,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src import conversion, errors, guard, replies
+from src import conversion, errors, guard, inbox
 from src.adapters.fake import FakeReadAdapter
 from src.dao import DAO, CONVERSION_COLUMNS, REPLY_COLUMNS
 from src.main import build_stack
-from src.replies import FakeInboxAdapter, FileInboxAdapter
-from src.workflows.reply_conversion import ConversionWorkflow, ReplyWorkflow
+from src.inbox import FakeInboxAdapter, FileInboxAdapter
+from src.workflows.reply_flow import ConversionWorkflow, ReplyWorkflow
 
 ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE = "我们想找品牌设计团队，需要报价，预算充足，本周尽快，中小企业获客投放独立站"
@@ -171,33 +171,33 @@ class TestMigrationAndDomain(unittest.TestCase):
             "": "unknown",
         }
         for body, expected in cases.items():
-            self.assertEqual(replies.classify_intent(body), expected, body)
+            self.assertEqual(inbox.classify_intent(body), expected, body)
 
     def test_stable_reply_id(self):
-        a = replies.stable_reply_id(platform="fake", account_id="me@example.com",
+        a = inbox.stable_reply_id(platform="fake", account_id="me@example.com",
                                     channel="email", external_id="msg-1")
-        b = replies.stable_reply_id(platform="fake", account_id="me@example.com",
+        b = inbox.stable_reply_id(platform="fake", account_id="me@example.com",
                                     channel="email", external_id="msg-1")
-        c = replies.stable_reply_id(platform="fake", account_id="me@example.com",
+        c = inbox.stable_reply_id(platform="fake", account_id="me@example.com",
                                     channel="email", external_id="msg-2")
         self.assertEqual(a, b)
         self.assertNotEqual(a, c)
         self.assertTrue(a.startswith("rpl-"))
 
     def test_normalize_reply_rejects_missing_fields(self):
-        good = replies.normalize_reply(reply_item())
+        good = inbox.normalize_reply(reply_item())
         self.assertEqual(good["intent"], "positive")
-        self.assertEqual(good["body_hash"], replies.sha256_text(REPLY_BODY))
+        self.assertEqual(good["body_hash"], inbox.sha256_text(REPLY_BODY))
         for key in ("external_id", "platform", "target_id", "body"):
             bad = reply_item()
             bad.pop(key)
             with self.assertRaises(guard.GuardError, msg=key) as ctx:
-                replies.normalize_reply(bad)
+                inbox.normalize_reply(bad)
             self.assertEqual(ctx.exception.code, errors.INVALID_PARAMS)
         with self.assertRaises(guard.GuardError):
-            replies.normalize_reply(reply_item(channel="sms"))
+            inbox.normalize_reply(reply_item(channel="sms"))
         with self.assertRaises(guard.GuardError):
-            replies.normalize_reply(reply_item(body="x" * (replies.MAX_BODY_CHARS + 1)))
+            inbox.normalize_reply(reply_item(body="x" * (inbox.MAX_BODY_CHARS + 1)))
 
     def test_stage_and_conversion_rules(self):
         self.assertTrue(conversion.can_advance_stage("contacted", "responded"))
@@ -715,7 +715,7 @@ class TestToolsAndWorkflowContract(unittest.TestCase):
             self.assertEqual(reg.spec("contact.advance").risk, "high")
             self.assertFalse(reg.spec("reply.list").write)
             self.assertEqual(set(REPLY_COLUMNS),
-                             set(replies.reply_row(replies.normalize_reply(reply_item())).keys()))
+                             set(inbox.reply_row(inbox.normalize_reply(reply_item())).keys()))
             self.assertEqual(set(CONVERSION_COLUMNS), {
                 "conversion_id", "lead_id", "request_id", "reply_id", "outcome",
                 "amount", "currency", "note", "evidence_ref", "operator", "occurred_at"})

@@ -15,14 +15,14 @@ from src import dao as dao_module
 from src import privacy
 from src.dao import DAO
 from src.repositories import (
-    drafts, leads, operations, outreach, platform, replies,
+    drafts, inbound_replies, leads, operations, outreach, platform,
 )
 from src.repositories import _common
 
 ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = ROOT / "sql"
 MIXINS = (leads.LeadRepository, outreach.OutreachRepository,
-          drafts.DraftRepository, replies.ReplyConversionRepository,
+          drafts.DraftRepository, inbound_replies.ReplyConversionRepository,
           operations.OperationsRepository, platform.PlatformRepository)
 MIGRATION_FILES = sorted(SQL_DIR.glob("[0-9][0-9][0-9]_*.sql"))
 
@@ -162,7 +162,7 @@ class RepositorySplitTest(unittest.TestCase):
             leads.LeadRepository: ("record_creator", "score_lead", "list_lead_events"),
             outreach.OutreachRepository: ("record_post", "create_preview", "set_state"),
             drafts.DraftRepository: ("create_draft", "review_draft"),
-            replies.ReplyConversionRepository: ("record_reply", "record_conversion"),
+            inbound_replies.ReplyConversionRepository: ("record_reply", "record_conversion"),
             operations.OperationsRepository: ("create_schedule", "weekly_snapshot"),
             platform.PlatformRepository: ("upsert_platform_session", "upsert_verification"),
         }

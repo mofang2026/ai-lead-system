@@ -1,5 +1,7 @@
 """W6 工作流：收件箱轮询（ReplyWorkflow）与转化回流（ConversionWorkflow）。
 
+模块名 reply_flow（编排）与 inbox（收件箱适配）、repositories/inbound_replies（DAO）分工命名。
+
 边界：
 - `ReplyWorkflow.poll` 只读收件箱 → 幂等落 `inbound_replies` → 匹配唯一时由
   `DAO.record_reply` 同事务推进 `platform_ack → business_response`；
@@ -13,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from src import conversion, errors, guard, replies
+from src import conversion, errors, guard, inbox
 from src.result import Result
 
 
@@ -24,7 +26,7 @@ def _now() -> str:
 class ReplyWorkflow:
     def __init__(self, dao: Any, inbox_adapter: Any = None) -> None:
         self.dao = dao
-        self.inbox = inbox_adapter or replies.FakeInboxAdapter()
+        self.inbox = inbox_adapter or inbox.FakeInboxAdapter()
 
     def poll(self, p: dict[str, Any]) -> Result:
         """拉取收件箱一次：幂等入库 + 唯一匹配才推进状态；不发送、不回复。"""
@@ -45,7 +47,7 @@ class ReplyWorkflow:
         advanced_ids: list[str] = []
         for raw in items:
             try:
-                reply = replies.normalize_reply(raw)
+                reply = inbox.normalize_reply(raw)
             except guard.GuardError as exc:
                 summary["invalid"] += 1
                 results.append({"ok": False, "error": exc.code, "message": exc.message})
@@ -53,8 +55,8 @@ class ReplyWorkflow:
             candidates = self.dao.reply_match_candidates(
                 platform=reply["platform"], target_id=reply["target_id"],
                 channel=reply["channel"], account_id=reply["account_id"] or None)
-            status, request_id = replies.match_reply(reply, candidates)
-            row = replies.reply_row(dict(
+            status, request_id = inbox.match_reply(reply, candidates)
+            row = inbox.reply_row(dict(
                 reply, request_id=request_id, match_status=status,
                 evidence_ref=f"{source_ref}#{reply['external_id']}"[:200]))
             saved = self.dao.record_reply(row, operator=operator)

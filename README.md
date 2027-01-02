@@ -340,9 +340,9 @@ python -m src.main draft preview --draft-id <id> --authorized --authorized-by al
 
 | 模块 | 落地 |
 |---|---|
-| `src/replies.py` | `stable_reply_id`（`rpl-` + sha256）、`classify_intent`（退订 > 自动回复 > 负面 > 正面 > 中性 > unknown，确定性规则只做排序/摘要）、`normalize_reply`（缺字段/越界显式拒绝）、`match_reply`（唯一才 matched，多条 ambiguous，0 条 unmatched）、`FakeInboxAdapter` / `FileInboxAdapter`（外部导出的本地收件箱 JSON，零网络零凭据） |
+| `src/inbox.py` | `stable_reply_id`（`rpl-` + sha256）、`classify_intent`（退订 > 自动回复 > 负面 > 正面 > 中性 > unknown，确定性规则只做排序/摘要）、`normalize_reply`（缺字段/越界显式拒绝）、`match_reply`（唯一才 matched，多条 ambiguous，0 条 unmatched）、`FakeInboxAdapter` / `FileInboxAdapter`（外部导出的本地收件箱 JSON，零网络零凭据） |
 | `src/conversion.py` | `stable_conversion_id`（`cnv-` + sha256）、`OUTCOME_STAGE`、`can_advance_stage`（只进不退，won/lost 终态）、`calibration`（按登记当时档位/平台/策略分桶，`win_rate = won/n`、`close_rate = won/(won+lost)`）、`candidate_samples`（won → positive；lost 且 negative/unsubscribe → negative_candidate；其余 review_required），只写 `reports/conversion/` |
-| `src/workflows/reply_conversion.py` | `ReplyWorkflow.poll/list`：只读收件箱 → 幂等落 `inbound_replies` → 唯一匹配 `platform_ack` 时由 `DAO.record_reply()` 同事务推进；`ConversionWorkflow.record/list/feedback`：可由 `lead_id` 或 `request_id` 反查线索 |
+| `src/workflows/reply_flow.py` | `ReplyWorkflow.poll/list`：只读收件箱 → 幂等落 `inbound_replies` → 唯一匹配 `platform_ack` 时由 `DAO.record_reply()` 同事务推进；`ConversionWorkflow.record/list/feedback`：可由 `lead_id` 或 `request_id` 反查线索 |
 
 **护栏**：
 
@@ -982,7 +982,7 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 | `leads.py` | 潜客主体与 W3 评分 / 分级 |
 | `outreach.py` | 帖子去重、采集运行、联络请求状态机 |
 | `drafts.py` | W4 草稿与审核闸门 |
-| `replies.py` | W6 回复检测与转化回流 |
+| `inbox.py` | W6 收件箱适配与回复检测；`workflows/reply_flow.py`（编排）/ `repositories/inbound_replies.py`（DAO）分工命名 |
 | `operations.py` | P3 调度 / 待办 / 日报聚合与第 2 步周报聚合 |
 | `platform.py` | L2 平台写操作与 #9 企业核验 |
 
@@ -1080,7 +1080,7 @@ src/          骨架、能力包、工作流、调度器、日报、核验与平
               + evaluation.py / llm_judge.py（W2/W2b/W2c 评测）
               + scoring.py（W3 评分规则）
               + drafting.py / workflows/review.py（W4 草稿与审核）
-              + replies.py / conversion.py / workflows/reply_conversion.py（W6 回复与转化）
+              + inbox.py / conversion.py / workflows/reply_flow.py（W6 收件箱/回复与转化）
               + adapters/imap_inbox.py（第 3 步：只读 IMAP 收件箱适配器）
               + privacy.py（第 1 步：PII 清单 / 六级脱敏 / prune 保留期 / forget 删除权）
               + metrics.py（第 2 步：ISO 周聚合 / 周报渲染 / 趋势指标）
@@ -1090,7 +1090,7 @@ src/          骨架、能力包、工作流、调度器、日报、核验与平
               + auth.py（B 档账号、PBKDF2 口令、会话、角色矩阵、审计）
               + selftest.py（工程化：从 main.py 抽出的 171 项从零建库验收清单）
               + adapters/llm.py（工程化：http.client 显式关连接）
-              + workflows/reply_conversion.py（工程化改名，原 workflows/replies.py）
+              + workflows/reply_flow.py（工程化改名，原 workflows/reply_conversion.py）
               + repositories/（工程化第 2 批：按领域拆出的 6 个 DAO mixin + _common 契约）
               + model_settings.py / adapters/cloud_llm.py（0.6.0：预设 / 校验 / 脱敏存储 + OpenAI 兼容云端客户端）
 sql/          001 ~ 010 十份迁移（按序号递增、幂等、单份事务；从第 10 份起同事务写台账；008 = operators / operator_sessions / audit_log / v_audit_denied；009 = forgotten_at / forgotten_hash / privacy_requests；010 = schema_migrations 台账）

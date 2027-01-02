@@ -1,6 +1,6 @@
 """第 3 步：只读 IMAP 回复入口（真实收件箱回执）。
 
-边界（与 `src/replies.py` 的平台口径一致）：
+边界（与 `src/inbox.py` 的平台口径一致）：
 - **只读**：`SELECT ... (readonly=True)` + `BODY.PEEK[]`，不改已读标记、不删信、不移动、
   不发送、不自动回复；轮询结束只 `logout`；
 - **凭据只从环境变量读取**（或显式构造参数，供测试注入）：`INBOX_IMAP_HOST` /
@@ -11,7 +11,7 @@
 - **发件人过滤**：只返回发件人命中已知联络目标（`senders`）的邮件；`senders=None`
   表示不过滤（仅供单测/诊断）；未命中、无发件人、空正文计入 `skipped`，不塞进 replies；
 - **幂等**：`external_id` 取 `Message-ID`（缺失时 `uid:<n>`），`reply_id` 仍由
-  `replies.stable_reply_id` 派生，重复轮询只记 `existing`。
+  `inbox.stable_reply_id` 派生，重复轮询只记 `existing`。
 
 零第三方依赖：只用标准库 `imaplib` / `email` / `html.parser`。
 """
@@ -29,7 +29,7 @@ from html.parser import HTMLParser
 from typing import Any, Callable, Iterable
 
 from src import errors
-from src.replies import MAX_BODY_CHARS, MAX_EXTERNAL_ID_CHARS, MAX_EVIDENCE_REF_CHARS
+from src.inbox import MAX_BODY_CHARS, MAX_EXTERNAL_ID_CHARS, MAX_EVIDENCE_REF_CHARS
 from src.result import Result
 
 ENV_HOST = "INBOX_IMAP_HOST"

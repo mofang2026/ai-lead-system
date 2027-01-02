@@ -45,7 +45,7 @@
 |---|---|---|
 | 5 | mypy 仍为提示性门禁 | 主体未做完整类型标注；转硬需先补标注 |
 | 6 | `src/main.py` 1402 行偏大 | cmd_* 25 个函数同文件；可再拆 commands/ 包，非紧急 |
-| 7 | 三处 "replies" 命名 | `src/replies.py`（收件箱适配器）、`repositories/replies.py`（DAO）、`workflows/reply_conversion.py`（编排）功能不同名相近；README 已注明，可再改名收敛 |
+| 7 | ~~三处 "replies" 命名~~ → ✅ **已完成 2027-01-02**：`src/replies.py`→`src/inbox.py`（收件箱适配与归一化）、`repositories/replies.py`→`repositories/inbound_replies.py`（表对齐）、`workflows/reply_conversion.py`→`workflows/reply_flow.py`（编排）；全部导入、属性引用、模块自述、README 当前口径同步，历史变更记录保留原文 |
 | 8 | 面板 `HEAD /` 返回 501 | 探活噪音，无功能影响；可补 do_HEAD 返回 200 |
 
 ### 明确留白（既定取舍，非缺陷）

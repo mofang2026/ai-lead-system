@@ -53,13 +53,13 @@ from src.dao import DAO
 from src.drafting import DraftGenerator
 from src.llm_judge import FallbackJudge, LLMJudge
 from src.registry import Registry, build_registry
-from src.replies import FakeInboxAdapter, FileInboxAdapter
+from src.inbox import FakeInboxAdapter, FileInboxAdapter
 from src.result import Result
 from src.scheduler import Scheduler
 from src.workflows import lead_hunting as hunting
 from src.workflows.interaction import Interaction
 from src.workflows.platform_write import PlatformWrite
-from src.workflows.reply_conversion import ConversionWorkflow, ReplyWorkflow
+from src.workflows.reply_flow import ConversionWorkflow, ReplyWorkflow
 from src.workflows.review import DraftWorkflow
 from src.workflows.verification import Verification
 

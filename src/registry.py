@@ -15,7 +15,7 @@ from src import auth as auth_module
 from src import daily_report, errors, lockfile, metrics, privacy, report as report_module
 from src.result import Result
 from src.workflows.interaction import Interaction
-from src.workflows.reply_conversion import ConversionWorkflow, ReplyWorkflow
+from src.workflows.reply_flow import ConversionWorkflow, ReplyWorkflow
 from src.workflows.review import DraftWorkflow
 from src.workflows.verification import Verification
 

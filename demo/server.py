@@ -1000,6 +1000,44 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # 面板只读，出错直接回报，不静默
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 500)
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        """HEAD 探活：只回头不带 body（与 GET 同状态码），避免默认 501 噪音。
+
+        仅覆盖 `/`、`/index.html` 与 `/api/health`；其余路径回 404 头。
+        """
+        url = urlparse(self.path)
+        try:
+            if not host_allowed(self.headers.get("Host")):
+                self._head_only(403, "application/json; charset=utf-8",
+                                '{"ok": false, "error": "只接受 127.0.0.1 / localhost 的请求"}'
+                                .encode("utf-8"))
+                return
+            if url.path in ("/", "/index.html"):
+                body = index_html().encode("utf-8")
+                self._head_only(200, "text/html; charset=utf-8", body)
+            elif url.path == "/api/health":
+                body = json.dumps({"ok": True, "panel": "ai-lead-demo",
+                                   "auth": AUTH["mode"]}).encode("utf-8")
+                self._head_only(200, "application/json; charset=utf-8", body)
+            else:
+                self._head_only(404, "application/json; charset=utf-8",
+                                b'{"ok": false, "error": "not found"}')
+        except Exception as exc:  # 探活路径不应抛；兜底回 500 头
+            self._head_only(500, "application/json; charset=utf-8",
+                            f'{{"ok": false, "error": "{type(exc).__name__}: {exc}"}}'.encode())
+
+    def _head_only(self, code: int, ctype: str, body: bytes) -> None:
+        """HEAD 专用：回与 GET 一致的状态码与 Content-Length，但不写 body。"""
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP)
+        self.end_headers()
+
     def _operator(self):
         return _resolve_operator(self.headers.get("X-Operator-Token"))
 
