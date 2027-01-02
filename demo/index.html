@@ -1902,7 +1902,8 @@ function runCommand(key, target) {
     .then(r => r.json())
     .then(r => {
       const cmd = (S.commands || []).find(c => c.key === key);
-      out.textContent = `$ ${r.cmd || (cmd ? cmd.cmd : key)}\n[exit ${r.exit_code} · ${r.elapsed_ms} ms]\n\n${r.stdout || ""}${r.stderr ? "\n[stderr]\n" + r.stderr : ""}`;
+      const cmdline = r.cmd ? `python -m src.main ${r.cmd}` : (cmd ? cmd.cmd : key);
+      out.textContent = `$ ${cmdline}\n[exit ${r.exit_code} · ${r.elapsed_ms} ms]\n\n${r.stdout || ""}${r.stderr ? "\n[stderr]\n" + r.stderr : ""}`;
       UI.runs = [{key, ok: !!r.ok, ms: r.elapsed_ms}, ...UI.runs].slice(0, 8);
       if (VIEW === "ops") $("runLog").innerHTML = UI.runs.map(x =>
         `<span class="chip ${x.ok ? "ok" : ""}">${esc(x.key)} · ${x.ok ? "ok" : "fail"} · ${x.ms}ms</span>`).join("");
