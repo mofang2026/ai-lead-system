@@ -152,6 +152,11 @@ python -m src.main auth logout --token <token>
 python -m src.main --read-adapter rss --db data/lead.db \
   discover --strategy A --keyword 求推荐 --match-terms "品牌,设计,求推荐,预算"
 
+# 系统级 HTTPS_PROXY 不转发该源时，只给 RSS 拉取指定可达代理（不改全局配置）
+python -m src.main --read-adapter rss --rss-proxy http://127.0.0.1:7897 \
+  --rss-timeout 10 --db data/lead.db \
+  discover --strategy A --keyword 预算 --match-terms "预算,设计,品牌"
+
 # 离线可复现：意向源结构样本 / 内容源真实快照，验收与人工抽检用它们
 python -m src.main --read-adapter rss --rss-file tests/fixtures/v2ex-intent-rss.xml \
   --db data/lead.db discover --strategy A --keyword 求推荐
@@ -173,6 +178,7 @@ python -m src.main --read-adapter rss --rss-feed URL \
 
 - `creator_id` 为**条目级**：`host.item.<条目稳定 ID 的 sha256 前 16 位>`（如 `www.v2ex.com.item.43713e84ad737ec1`），从 `<id>` / `<guid>` / `<link>` 原文派生、可复核、跨轮稳定。旧口径把所有条目记成 host，撞上 `UNIQUE(platform, creator_id)` 后**一个源终身只出 1 条线索**；修完后同一 feed 的多个帖子互不合并。用 `.` 分隔是因为 guard 拒绝含 `/` 的 creator_id。
 - 错误分类上报：HTTP 429/503 → `RATE_LIMITED`、401/403 → `LOGIN_REQUIRED`、超时/不可达 → `CONNECTION_ERROR`、非法 XML → `CAPABILITY_MISSING`；采集状态单列，**不折叠成「无潜客」**。多源时单源失败不拖垮整轮，明细进 `evidence.source_errors`；全部源失败才返回错误码。
+- `--rss-proxy` / `RSS_PROXY` 只覆盖 RSS 拉取的代理（缺省沿用系统代理环境变量），用于「系统代理不转发该公开源」的网络环境；不猜端口、不改 `.gitconfig`。本轮使用的代理记在 `evidence.proxy`。
 - 策略 B 因来源无评论语义会记 `blocked`，属预期能力缺口；接带评论语义的来源是后续独立项。
 - 真实语料下默认词表（`品牌/设计/中小企业/...`）会 0 命中，这正是 W2 评测集 + LLM 判定器要解决的问题；`--match-terms` / `--exclude-terms` 只是让 `Scope` 可配，**不改判定器逻辑**。
 - `--read-adapter` 也可由 `READ_ADAPTER` / `RSS_FEEDS` / `RSS_FILE` / `RSS_TIMEOUT` 环境变量提供；`selftest` 固定用 fake，验收基线不受影响。演示面板与 `--reseed` 也显式固定 fake，避免环境变量串味。

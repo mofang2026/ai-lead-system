@@ -103,6 +103,8 @@ python -m src.main health --fail-on error
 | `--read-adapter {fake,rss}` | 读适配器：fake 验收基线 / rss 真实公开源 |
 | `--rss-feed URL` | RSS/Atom 源，可重复；缺省内置公开源 |
 | `--rss-file PATH` | 本地快照（离线复现） |
+| `--rss-timeout N` | 单次拉取超时秒数（对应 `RSS_TIMEOUT`） |
+| `--rss-proxy URL` | RSS 拉取专用 HTTP 代理（对应 `RSS_PROXY`）；缺省沿用系统代理环境变量 |
 | `--auth {off,strict}` | off 默认只记审计；strict 写动作须登录账号 |
 | `--auth-token TOKEN` | 会话令牌（缺省读 `LEAD_AUTH_TOKEN`；命令行参数会出现在进程列表，敏感场景用环境变量） |
 | `--judge {rule,llm,cloud}` | discover/eval/cron 的判定器；cloud 读设置页配置，失败降级到规则并上报 |
@@ -136,6 +138,16 @@ python -m src.main --read-adapter rss --rss-feed URL \
 python -m src.main --read-adapter rss --rss-file tests/fixtures/v2ex-intent-rss.xml \
   discover --strategy A --keyword 求推荐
 ```
+
+**代理与可达性**：`RssReadAdapter` 缺省沿用 `urllib` 读取的系统代理环境变量。若系统级 `HTTPS_PROXY` 不转发某个公开源（表现为 `CONNECTION_ERROR` 超时），用 `--rss-proxy` 或 `RSS_PROXY` 指定可达节点即可，例如：
+
+```bash
+python -m src.main --read-adapter rss --rss-proxy http://127.0.0.1:7897 \
+  --rss-timeout 10 --db data/lead.db \
+  discover --strategy A --keyword 预算 --match-terms "预算,设计,品牌"
+```
+
+这是**仅作用于 RSS 拉取**的显式覆盖，不改 `.gitconfig` / 系统代理，也不会自动猜测本机端口；本轮实际使用的代理会写进 `evidence.proxy`（未配置时为 `env`），便于在失败报告里核对走的是哪条链路。排查顺序：先 `call hunter.search` 探测源可达性，再区分「网络不可达」与「可达但 0 意向匹配」，两者在报告里是不同状态。
 
 **多源容错**：单个源失败不再拖垮整轮，其余源照常出线索，失败明细写入 `evidence.source_errors`；只有全部源都失败才返回 `CONNECTION_ERROR` / `RATE_LIMITED` 等错误码，绝不折叠成「无潜客」。
 

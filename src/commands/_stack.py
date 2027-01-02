@@ -50,7 +50,8 @@ SAMPLE_CREATOR: dict[str, Any] = {
 def make_read_adapter(name: str | None = None, *, fail_with: str | None = None,
                       rss_feeds: list[str] | None = None,
                       rss_file: str | Path | None = None,
-                      rss_timeout: float = 8.0) -> Any:
+                      rss_timeout: float = 8.0,
+                      rss_proxy: str | None = None) -> Any:
     """W1：按名称装配读适配器；缺省 fake，保持 171 项验收基线不变。
 
     未显式传 name 时读环境变量 READ_ADAPTER（CLI --read-adapter 会写入本进程环境），
@@ -66,6 +67,7 @@ def make_read_adapter(name: str | None = None, *, fail_with: str | None = None,
             feed_file=rss_file or os.environ.get("RSS_FILE"),
             timeout=float(os.environ.get("RSS_TIMEOUT", rss_timeout)),
             fail_with=fail_with,
+            proxy=rss_proxy or os.environ.get("RSS_PROXY") or None,
         )
     return FakeReadAdapter(fail_with=fail_with)
 

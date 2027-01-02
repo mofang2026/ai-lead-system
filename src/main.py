@@ -111,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="本地 RSS/Atom 快照文件，用于离线复现与抽检")
     parser.add_argument("--rss-timeout", type=float, default=8.0,
                         help="单次拉取超时秒数")
+    parser.add_argument("--rss-proxy", default=os.environ.get("RSS_PROXY"),
+                        help="RSS 拉取使用的 HTTP 代理（如 http://127.0.0.1:7897）；"
+                             "缺省沿用系统代理环境变量，也可用 RSS_PROXY 设置")
     parser.add_argument("--auth", default=os.environ.get("LEAD_AUTH", "off"),
                         choices=["off", "strict"],
                         help="账号鉴权模式：off（默认，只记审计）/ strict（写动作须登录账号）")
@@ -431,6 +434,8 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["RSS_FEEDS"] = ",".join(args.rss_feed or [])
     os.environ["RSS_FILE"] = args.rss_file or ""
     os.environ["RSS_TIMEOUT"] = str(args.rss_timeout)
+    if args.rss_proxy:
+        os.environ["RSS_PROXY"] = args.rss_proxy
     os.environ["LEAD_AUTH"] = args.auth
     if args.auth_token:
         os.environ["LEAD_AUTH_TOKEN"] = args.auth_token

@@ -20,6 +20,10 @@
 可复核、跨轮稳定、不同条目互不合并。
 网络不可达 / 限频 / 需登录分别上报错误码，绝不折叠成「无潜客」；多源时单源失败
 不拖垮整轮，失败明细进 evidence。
+
+**代理**：`proxy` 显式覆盖 urllib 的默认代理行为（缺省沿用它读取的环境变量）。
+某些网络里系统级 `HTTPS_PROXY` 不转发特定公开源，此时用 `--rss-proxy` / `RSS_PROXY`
+指定可达节点即可，不改全局配置、不猜测端口；失败证据里记录本轮实际使用的代理。
 """
 from __future__ import annotations
 
@@ -117,18 +121,25 @@ class RssReadAdapter:
     def __init__(self, feeds: list[str] | tuple[str, ...] | None = None, *,
                  feed_file: str | Path | None = None,
                  timeout: float = 8.0,
-                 fail_with: str | None = None) -> None:
+                 fail_with: str | None = None,
+                 proxy: str | None = None) -> None:
         self.feed_urls = tuple(feeds or DEFAULT_FEEDS)
         self.feed_file = Path(feed_file) if feed_file else None
         self.timeout = timeout
         self.fail_with = fail_with
+        self.proxy = proxy
+        # 显式代理优先；未配置时 build_opener() 的 ProxyHandler 仍读取环境变量。
+        self._opener = (urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+            if proxy else urllib.request.build_opener())
         self._cache: dict[str, _Feed] = {}
         self._failures: list[Result] = []
 
     # ---- 拉取与解析 ----------------------------------------------------
 
     def _evidence(self, ref: str | list[str]) -> dict[str, Any]:
-        ev: dict[str, Any] = {"captured_at": _now(), "source": "rss", "raw_ref": ref}
+        ev: dict[str, Any] = {"captured_at": _now(), "source": "rss", "raw_ref": ref,
+                              "proxy": self.proxy or "env"}
         if self._failures:
             ev["source_errors"] = [
                 {"code": (f.error or {}).get("code"),
@@ -148,7 +159,7 @@ class RssReadAdapter:
         req = urllib.request.Request(
             url, headers={"User-Agent": "ai-lead-system/W1 (public feed reader)"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with self._opener.open(req, timeout=self.timeout) as resp:
                 return resp.read(), None
         except urllib.error.HTTPError as exc:
             if exc.code in (429, 503):

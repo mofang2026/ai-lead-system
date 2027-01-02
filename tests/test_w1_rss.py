@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
@@ -100,11 +102,11 @@ class W1RssAdapter(unittest.TestCase):
         for status, expected in ((429, errors.RATE_LIMITED),
                                  (401, errors.LOGIN_REQUIRED),
                                  (500, errors.CONNECTION_ERROR)):
-            with patch("urllib.request.urlopen",
-                       side_effect=urllib.error.HTTPError("u", status, "err", {}, None)):
+            with patch.object(a._opener, "open",
+                              side_effect=urllib.error.HTTPError("u", status, "err", {}, None)):
                 r = a.search("x", 5)
             self.assertEqual(r.error["code"], expected)
-        with patch("urllib.request.urlopen", side_effect=TimeoutError("slow")):
+        with patch.object(a._opener, "open", side_effect=TimeoutError("slow")):
             self.assertEqual(a.search("x", 5).error["code"], errors.CONNECTION_ERROR)
 
     def test_bad_xml_reports_capability_missing(self):
@@ -232,6 +234,72 @@ class IntentSourceRss(unittest.TestCase):
         self.assertTrue(d["ok"])
         self.assertEqual(len(d["data"]["items"]), 2)
         self.assertEqual(len({i["creator_id"] for i in d["data"]["items"]}), 2)
+
+
+class W1RssProxy(unittest.TestCase):
+    """代理是显式覆盖，不猜端口、不改全局配置；失败证据里留本轮使用的代理。"""
+
+    def test_explicit_proxy_builds_dedicated_opener(self):
+        proxy = "http://127.0.0.1:7897"
+        a = adapter(proxy=proxy)
+        self.assertEqual(a.proxy, proxy)
+        handlers = [h for h in a._opener.handlers
+                    if isinstance(h, urllib.request.ProxyHandler)]
+        self.assertEqual(len(handlers), 1)
+        self.assertEqual(handlers[0].proxies, {"http": proxy, "https": proxy})
+        self.assertEqual(a._evidence("ref")["proxy"], proxy)
+
+    def test_no_proxy_keeps_urllib_env_behavior(self):
+        a = adapter()
+        self.assertIsNone(a.proxy)
+        self.assertEqual(a._evidence("ref")["proxy"], "env")
+
+    def test_fetch_uses_configured_opener(self):
+        a = RssReadAdapter(feeds=["https://example.test/feed.xml"],
+                           proxy="http://127.0.0.1:7897")
+        seen: dict = {}
+
+        class FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"<rss/>"
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                seen["url"] = req.full_url
+                seen["timeout"] = timeout
+                return FakeResp()
+
+        a._opener = FakeOpener()  # type: ignore[assignment]
+        raw, failure = a._fetch("https://example.test/feed.xml")
+        self.assertIsNone(failure)
+        self.assertEqual(raw, b"<rss/>")
+        self.assertEqual(seen, {"url": "https://example.test/feed.xml",
+                                "timeout": a.timeout})
+
+    def test_env_and_factory_wire_proxy(self):
+        with patch.dict(os.environ, {"RSS_PROXY": "http://127.0.0.1:7897"}):
+            self.assertEqual(make_read_adapter("rss").proxy, "http://127.0.0.1:7897")
+        self.assertEqual(
+            make_read_adapter("rss", rss_proxy="http://127.0.0.1:1").proxy,
+            "http://127.0.0.1:1")
+
+    def test_cli_flag_reaches_evidence(self):
+        cmd = [sys.executable, "-m", "src.main", "--read-adapter", "rss",
+               "--rss-proxy", "http://127.0.0.1:7897",
+               "--rss-file", str(INTENT_FIXTURE), "call", "hunter.search",
+               "--params", '{"platform":"rss","keyword":"求推荐","limit":2}']
+        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                              encoding="utf-8", timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        d = json.loads(proc.stdout)
+        self.assertTrue(d["ok"])
+        self.assertEqual(d["evidence"]["proxy"], "http://127.0.0.1:7897")
 
 
 if __name__ == "__main__":
