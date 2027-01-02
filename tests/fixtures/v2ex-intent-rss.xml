@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 离线结构样本（intent fixture），不是线上抓取快照。
+     按 V2EX /index.xml 的 RSS 2.0 字段形态构造，仅用于测试「意向源」的解析、
+     条目级 creator_id 去重与判定上下文透传；正文为测试用文本，不代表真实帖子。 -->
+<rss version="2.0">
+  <channel>
+    <title>V2EX</title>
+    <link>https://www.v2ex.com/</link>
+    <description>way to explore</description>
+    <item>
+      <title>求推荐做品牌视觉设计的团队，预算 3 万左右</title>
+      <link>https://www.v2ex.com/t/1010001</link>
+      <guid isPermaLink="false">https://www.v2ex.com/t/1010001</guid>
+      <pubDate>Wed, 31 Dec 2026 09:20:00 GMT</pubDate>
+      <author>xiaobei_dev</author>
+      <description><![CDATA[<p>公司在找品牌视觉设计的服务商，预算 3 万左右，有没有推荐的团队？希望做过独立站和投放素材的，能本周聊聊最好。</p>]]></description>
+    </item>
+    <item>
+      <title>想找一个能接中小企业单的设计工作室，怎么联系？</title>
+      <link>https://www.v2ex.com/t/1010002</link>
+      <guid isPermaLink="false">https://www.v2ex.com/t/1010002</guid>
+      <pubDate>Wed, 31 Dec 2026 10:05:00 GMT</pubDate>
+      <author>founder_lee</author>
+      <description><![CDATA[<p>我们想找能做品牌视觉的团队接中小企业的单，预算可以申请，主要看有没有同类案例。求推荐或自荐，怎么联系？</p>]]></description>
+    </item>
+    <item>
+      <title>聊聊最近用过的几款设计工具（测评）</title>
+      <link>https://www.v2ex.com/t/1010003</link>
+      <guid isPermaLink="false">https://www.v2ex.com/t/1010003</guid>
+      <pubDate>Wed, 31 Dec 2026 11:40:00 GMT</pubDate>
+      <author>tool_watcher</author>
+      <description><![CDATA[<p>纯个人使用体验记录，不推荐服务商，也没有采购需求，仅供同行交流。</p>]]></description>
+    </item>
+  </channel>
+</rss>

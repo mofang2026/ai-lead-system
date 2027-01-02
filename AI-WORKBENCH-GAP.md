@@ -85,7 +85,7 @@
 
 | 编号 | 现状佐证 | 缺口 |
 |---|---|---|
-| E1 | `pyproject.toml` 版本 `0.1.0`、description 仍写「方案 A P0 骨架…最小可执行工程」 | 自我定位仍是骨架；配置散落在 `Scope` dataclass 默认值、CLI 参数、环境变量三处 |
+| E1 | `pyproject.toml` 版本 `0.1.0`、description 仍写「方案 A P0 骨架…最小可执行工程」〔2027-01-02 已修：版本 `0.6.1`、描述改为当前口径，`src/__init__.py` docstring 同步〕 | 自我定位仍是骨架；配置散落在 `Scope` dataclass 默认值、CLI 参数、环境变量三处 |
 | E2 | SQLite 单机、`PRAGMA journal_mode=WAL`（`001_init.sql:3`） | WAL 只解决读写并发，无任务锁/幂等租约、无备份恢复、无数据保留与清理策略 |
 | E3 | 171 项验收基于 fake 数据；W1/W2a 补了真实适配器测试与 19 条标注集、68.4% 规则基线；W2b 接本地 LLM 判定（v1 100%）；W2c 扩到 40 条（10 条真实 feed 原文摘录 + `dev`/`held_out` 留出集）并支持双集对比与逐条耗时 | 已从"无基线"升级为"可复现的双集基线"；剩下的缺口是**线上真实来源的持续回归**与「判定器迭代后指标是否真的变好」的长期跟踪，以及第二个独立真实语料源（第 2 步已补经营侧周报指标与 `health` 趋势阈值，判定器自身指标跟踪仍留白） |
 | E4 | `guard.py` 护栏是硬编码断言；`authorized` 是 bool | 策略不可配置、无审计追踪、~~无 PII 脱敏策略（当前靠"不写正文全文"）~~（第 1 步已补：`src/privacy.py` 清单 + 读出口默认脱敏 + `prune` 保留期 + `lead.forget`）、无退订/黑名单、无平台 ToS 风控配置化 |
@@ -232,7 +232,7 @@ E 类工程化与合规缺口里，6 项低风险穿插项已补齐（不新增�
 - **同名模块**：`src/workflows/replies.py` → `reply_conversion.py`（同步 4 处导入 + README 目录），与 `src/replies.py` 不再同名；
 - **瘦 CLI**：`cmd_selftest`（701 行）抽到 `src/selftest.py::run`，`main.py` 2046 → 1348 行，只保留 4 行薄封装（函数内延迟导入避免循环）；`selftest` 仍 171/171；
 - **合规文件**：`LICENSE`（MIT）、`SECURITY.md`（支持版本 0.4.0 / 设计红线 / 已知留白 / 事件响应顺序）；
-- **静态门禁**：`.github/workflows/ci.yml` 加 `lint` job，`ruff check src tests demo` 为硬门禁（`E9/F63/F7/F82` 致命子集），`mypy src` 为提示性门禁（`continue-on-error`）；配置在 `pyproject.toml`。本机 pip 环境异常且安装被安全策略拦截，未在本机实跑这两个工具，由 CI 环境执行；
+- **静态门禁**：`.github/workflows/ci.yml` 加 `lint` job，`ruff check src tests demo` 为硬门禁（`E9/F63/F7/F82` 致命子集），`mypy src` 为提示性门禁（`continue-on-error`）；配置在 `pyproject.toml`。本机 pip 环境异常且安装被安全策略拦截，未在本机实跑这两个工具，由 CI 环境执行；**（2027-01-02 更新：mypy 已转硬门禁，本机经 `uv tool run` 实跑 `ruff` 全过、`mypy` 0 错误）**；
 - **ResourceWarning**：`src/adapters/llm.py` 从 `urllib.request.urlopen` 改为标准库 `http.client` 显式持有连接并 `finally: conn.close()`，超时 / HTTP / 连接失败的分类口径不变；全量单测唯一的 `unclosed <socket.socket>` 告警消失（W2b 25 条全过）；
 - **版本口径**：`pyproject.toml` `version=0.4.0` + 描述，`PANEL_VERSION="0.4.0 · 第 4 步工作台"`（横幅与 `panel.version` 唯一来源），测试改断言常量；不再用「W6 回复与转化」阶段名。
 
@@ -265,7 +265,25 @@ E 类工程化缺口至此全部收口，两项都是结构 / 完整性改动，
 - `demo/index.html` 设置页加策略下拉与醒目提示条，写明变量名、可见范围与处置建议；版本口径 → `0.6.1 · 密钥来源策略`。
 - **验收**：`tests/test_cloud_model_settings.py` 41 条（+9 条策略用例），全量 `unittest` **612/612**。
 
-**此后剩余**：W8 Agent 编排（先定范围）、云端草稿生成（当前 `draft generate` 仍走本地 Ollama）、mypy 提示性门禁转硬门禁、git 初始化；SSO / 2FA / 审计防篡改 / 多租户 / 云端密钥静态加密仍为明确不做。用户侧待办：核查平台调用记录、必要时轮换 Key、清理其它机器同名环境变量。
+### 云端 provider 定版（2027-01-02 傍晚）：弃用 agnes，改用硅基流动
+
+此前云端通过「自定义」档接的是 `apihub.agnes-ai.cn` / `agnes-3.0-flash`（免费档）。实测两次：
+
+| provider / 模型 | 调用结果 | 准确率 | 精确率 | 召回率 | F1 |
+|---|---|---|---|---|---|
+| 自定义 `agnes-3.0-flash` | 40 条中 20 条降级（第 21–22 条 `HTTP 429 ... rate limit for free users`，熔断跳过 18 条） | 67.5% | 50.0% | 84.6% | 62.9 |
+| 硅基流动 `Qwen/Qwen2.5-7B-Instruct` | **40/40 成功、0 降级**，77s（平均 1925ms） | **85.0%** | **100.0%** | 53.8% | **70.0** |
+
+结论：agnes 免费档的配额上限（约 20 次/轮）会让任何批量任务（`eval`、批量评分）跑到一半降级成规则，指标不可信；**自 2027-01-02 起不再使用，不再作为备选写进任何配置或文档**。
+
+- 现用配置：`provider=siliconflow`、`endpoint=https://api.siliconflow.cn`、`chat_path=/v1/chat/completions`、`model=Qwen/Qwen2.5-7B-Instruct`、`json_mode=true`、`key_source=file`。
+- 行为变化：判定从「宁错杀」转为「宁漏不误报」（FP 0 / FN 6）；`literal_match` 召回仅 33.3%，是下一步要补的点（给 `judge-v1` 加「字面命中即合格」few-shot，比换更大模型划算）。
+- 端到端复核：真实 RSS 快照 + `--judge cloud` 跑 `discover`，3 次调用、0 降级；技术周刊仍被判不合格（0 条线索），属正确拒识。
+- 批量任务的默认走向：`eval` / 批量评分优先走本机 `qwen3.5:4b`（10–11s/条），云端只留单条交互与最终质检。
+
+**此后剩余**：W8 Agent 编排（先定范围）、云端草稿生成（当前 `draft generate` 仍走本地 Ollama）、第二个真实读源与真实外发通道（当前读侧仅 RSS、写侧仅 fake/SMTP 显式启用）；SSO / 2FA / 审计防篡改 / 多租户 / 云端密钥静态加密仍为明确不做。
+
+**已收口（2027-01-02，勿再列为待办）**：`mypy` 由提示性转 CI 硬门禁（标注补齐、本机实测 0 错误）；git 已初始化并推送 GitHub（`main` 首个提交 123 文件 / 669 KiB，忽略清单覆盖 `config/model_settings.json`、`data/*.db`、`reports/`、`logs/`、`.workbuddy/`）。用户侧待办仅剩：`DEEPSEEK_API_KEY` 仍是 Windows 用户级环境变量（`key_source=file` 已阻断本项目继承），是否轮换 Key、清理其它机器同名变量由用户决定。
 
 ## 四、明确不要做的事（延续既有取舍）
 

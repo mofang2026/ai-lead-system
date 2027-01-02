@@ -1,1 +1,1 @@
-"""ai-lead-system / 方案 A / P0 骨架。"""
+"""ai-lead-system · AI 获客工作台（0.6.1 口径）。"""

@@ -142,33 +142,37 @@ python -m src.main auth logout --token <token>
   `auth-denied` 在 24h 内越权 ≥5 次时报 `warn`；`auth init` 永远可在本机直接执行（本地文件即授权）。
 - **未做的**：SSO、口令复杂度策略、二次验证、账号自助注册、审计归档与不可篡改存储（见 B 档剩余项）。
 
-## W1 真实读适配器（RSS / Atom 公开订阅源）
+## W1 真实读适配器（意向型 RSS / Atom 公开订阅源）
 `--read-adapter rss` 把 `FakeReadAdapter` 换成 `src/adapters/rss.py`（零第三方依赖、只读、无凭据），注册表 / guard / 报告 / 状态机一律不改。全局参数须放在子命令前。
 
-```bash
-# 线上真实源（缺省用内置公开 Atom 源）
-python -m src.main --read-adapter rss --db data/lead.db \
-  discover --strategy A --keyword 周刊 --match-terms "周刊,科技"
+**默认源是意向源**：`https://www.v2ex.com/index.xml`——有人公开问「求推荐 / 哪家好 / 预算多少」的社区订阅源，而不是技术周刊等内容源。内容型 feed 里没有采购意向，判定器再准也只会判「不合格」。可选意向源（豆瓣 / 贴吧小组、垂直行业站、招标采购公告、GitHub issue `*.atom`、自有渠道）与覆盖方式见 `docs/USER-GUIDE.md` §5.1.1。
 
-# 离线可复现：真实快照，验收与人工抽检用它
+```bash
+# 线上意向源（缺省用内置源）
+python -m src.main --read-adapter rss --db data/lead.db \
+  discover --strategy A --keyword 求推荐 --match-terms "品牌,设计,求推荐,预算"
+
+# 离线可复现：意向源结构样本 / 内容源真实快照，验收与人工抽检用它们
+python -m src.main --read-adapter rss --rss-file tests/fixtures/v2ex-intent-rss.xml \
+  --db data/lead.db discover --strategy A --keyword 求推荐
 python -m src.main --read-adapter rss --rss-file tests/fixtures/ruanyifeng-atom.xml \
   --db data/lead.db discover --strategy A --keyword 周刊 --match-terms "周刊,科技"
 
-# 自定义源（可重复）
+# 自定义源（可重复）；先探测可达性，不写库、不落报告
 python -m src.main --read-adapter rss --rss-feed https://example.com/atom.xml tools
-python -m src.main --read-adapter rss --rss-file tests/fixtures/ruanyifeng-atom.xml \
-  call hunter.search --params '{"platform":"rss","keyword":"周刊","limit":3}'
+python -m src.main --read-adapter rss --rss-feed URL \
+  call hunter.search --params '{"platform":"rss","keyword":"","limit":3}'
 ```
 
 | 契约方法 | 真实来源映射 |
 |---|---|
 | `search` | feed 条目按关键词过滤；`item_id` / `url` / `title` / `published_at` 全来自原文 |
-| `get_profile` | feed channel 元数据；`homepage_url` 必须是 feed 中真实出现的 link |
-| `list_works` | 同一 feed 的条目（仅去 HTML 标签，不创作文本） |
+| `get_profile` | 条目级身份；`homepage_url` 取帖子的真实 link，昵称取原文作者 |
+| `list_works` | 该帖子的 title + summary 原文（仅去 HTML 标签，不创作文本），供判定器读意向上下文 |
 | `list_comments` | RSS/Atom 无评论语义 → 显式 `CAPABILITY_MISSING`，**不编造评论** |
 
-- `creator_id` 取 feed 主页 host（从真实 link 派生、可复核），不猜账号 ID；`evidence.source` 标 `rss`，`raw_ref` 只给源 URL 或快照路径。
-- 错误分类上报：HTTP 429/503 → `RATE_LIMITED`、401/403 → `LOGIN_REQUIRED`、超时/不可达 → `CONNECTION_ERROR`、非法 XML → `CAPABILITY_MISSING`；采集状态单列，**不折叠成「无潜客」**。
+- `creator_id` 为**条目级**：`host.item.<条目稳定 ID 的 sha256 前 16 位>`（如 `www.v2ex.com.item.43713e84ad737ec1`），从 `<id>` / `<guid>` / `<link>` 原文派生、可复核、跨轮稳定。旧口径把所有条目记成 host，撞上 `UNIQUE(platform, creator_id)` 后**一个源终身只出 1 条线索**；修完后同一 feed 的多个帖子互不合并。用 `.` 分隔是因为 guard 拒绝含 `/` 的 creator_id。
+- 错误分类上报：HTTP 429/503 → `RATE_LIMITED`、401/403 → `LOGIN_REQUIRED`、超时/不可达 → `CONNECTION_ERROR`、非法 XML → `CAPABILITY_MISSING`；采集状态单列，**不折叠成「无潜客」**。多源时单源失败不拖垮整轮，明细进 `evidence.source_errors`；全部源失败才返回错误码。
 - 策略 B 因来源无评论语义会记 `blocked`，属预期能力缺口；接带评论语义的来源是后续独立项。
 - 真实语料下默认词表（`品牌/设计/中小企业/...`）会 0 命中，这正是 W2 评测集 + LLM 判定器要解决的问题；`--match-terms` / `--exclude-terms` 只是让 `Scope` 可配，**不改判定器逻辑**。
 - `--read-adapter` 也可由 `READ_ADAPTER` / `RSS_FEEDS` / `RSS_FILE` / `RSS_TIMEOUT` 环境变量提供；`selftest` 固定用 fake，验收基线不受影响。演示面板与 `--reseed` 也显式固定 fake，避免环境变量串味。
@@ -215,7 +219,7 @@ python -m src.main cron tick --judge llm --at "2026-12-28 09:00"
 
 **实测（2026-12-28，`qwen3.5:4b`，prompt `judge-v1`，19 条 v1 评测集，报告见 `reports/eval-llm/`）**：TP 7 / FP 0 / FN 0 / TN 12 · 准确率 **100.0%** · 精确率 100.0% · 召回率 100.0% · F1 100.0%；evidence 完整性通过；调用 19 次、降级 0 次；19 条端到端约 170 秒（约 9 秒/条，串行本机模型）。对比规则基线（68.4% / 54.5% / 85.7% / 66.7%），6 个误判全部修正。
 
-真实语料抽检：`--read-adapter rss --rss-file tests/fixtures/ruanyifeng-atom.xml --match-terms "周刊,科技"` 的 3 条真实 feed 条目，规则判定匹配 1 条（周刊标题字面命中），LLM 判定 3/3 拒绝并给出「科普/媒体选题」理由，`matched=0`、降级 0。
+真实语料抽检（历史记录，旧 host 去重口径）：`--read-adapter rss --rss-file tests/fixtures/ruanyifeng-atom.xml --match-terms "周刊,科技"` 的 3 条真实 feed 条目，规则判定匹配 1 条（周刊标题字面命中，其余 2 条按 host 去重跳过），LLM 判定 3/3 拒绝并给出「科普/媒体选题」理由，`matched=0`、降级 0。修成条目级 `creator_id` 后，同一快照在规则判定下会得到 3 条互不合并的线索（见 `tests/test_w1_rss.py` 端到端用例）——这是去重口径变化，不是判定器变化；该内容源仅作离线回归，线上默认源已换成意向源。
 
 > 口径限制：v1 只有 19 条且对抗样本与 prompt 规则高度同构，100% **不能外推为真实语料准确率**；它只证明「同一评测集、同一 Scope 下 LLM 判定器显著优于规则基线且不破坏 evidence 完整性」。W2c 已用 40 条扩充集 + 留出集复核（见下节）；`--judge` 缺省仍是 `rule`，真实发送（SMTP / Relay）仍不启用。
 
@@ -950,7 +954,7 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 | 修 `llm.py` socket 泄漏 | `src/adapters/llm.py` 改用标准库 `http.client` 显式持有连接，`finally: conn.close()`；错误分类（timeout / http_error / connection / invalid_response / empty_content）不变 | 全量单测输出中唯一的 `ResourceWarning: unclosed <socket.socket>` 消失 |
 | 版本口径对齐 | `pyproject.toml` `version = 0.4.0` + 描述补当前口径；`PANEL_VERSION = "0.4.0 · 第 4 步工作台"`（仍是横幅与 `panel.version` 唯一来源）；测试改断言 `PANEL.PANEL_VERSION` | 不再用「W6 回复与转化」这类阶段名；`pyproject` 与面板说同一个版本（第 2 批升至 `0.5.0 · 工程化第 2 批`，0.6.0 升至 `0.6.0 · 云端模型设置`，0.6.1 升至 `0.6.1 · 密钥来源策略`） |
 
-**本机限制**：当前环境的 `pip` 自身异常且安装被安全策略拦截，`ruff` / `mypy` 未在本机实际运行；配置由 CI 的 Ubuntu + Python 3.12 环境安装并执行，本机以 `compileall` + 全量单测 / `selftest` / `health` 兜底。**mypy 硬门禁**已于 2027-01-02 落地：主体类型标注补齐（`_RepositoryMixin` 混入声明、Optional 收窄、args 联合类型等），本机 mypy 1.19 实测 0 错误，CI 去掉 `continue-on-error`。
+**本机限制**：当时环境的 `pip` 自身异常且安装被安全策略拦截，`ruff` / `mypy` 未在本机实际运行；配置由 CI 的 Ubuntu + Python 3.12 环境安装并执行，本机以 `compileall` + 全量单测 / `selftest` / `health` 兜底。**mypy 硬门禁**已于 2027-01-02 落地：主体类型标注补齐（`_RepositoryMixin` 混入声明、Optional 收窄、args 联合类型等），本机 mypy 1.19 实测 0 错误，CI 去掉 `continue-on-error`。**（2027-01-02 复核补充：改用 `uv tool run ruff / mypy` 绕开坏掉的 pip，本机实跑 `ruff check src tests demo` 全过、`mypy src` 0 错误，门禁不再只有 CI 背书。）**
 
 **验收**：`selftest` **171/171**；全量 `unittest` **558/558**；`tools` 41、`user_version=9`、`health` 18 项（demo-run.db PASS）；`python -W default::ResourceWarning -m unittest` 无未关闭 socket 告警。`tests/test_w2b_llm_judge.py` 25 条（含超时 / HTTP 500 / 连接失败分类）全过。
 
@@ -1003,6 +1007,10 @@ python -m src.main reply list --request-id <id>   # 只读查询入库结果
 - 校验在落盘前：`endpoint` 只允许 `https` 公网主机（拒绝 http、回环 / 内网 / 保留 IP、userinfo、查询串、带路径），`chat_path` 与 `model` 走字符白名单，数值字段限定范围；原子替换写文件并尽量限权 0600；
 - 唯一读出口 `public_view()` **不含 `api_key` 字段**，只给 `api_key_masked`（前 3 后 4）与 `has_api_key` / `api_key_source`；明文只存在于服务端进程内，配置目录已加入 `.gitignore`；
 - 密钥环境变量优先（`key_source=auto` 时）：`LEAD_CLOUD_API_KEY` > 预设声明的 `DEEPSEEK_API_KEY` / `SILICONFLOW_API_KEY` > 配置文件，便于不落盘使用；环境变量名只取预设声明，不拼接、不猜测。0.6.1 起可用 `file` / `env` 策略显式关闭该继承。
+
+**当前生产配置（2027-01-02 定，`key_source=file`）**：`provider=siliconflow`、`endpoint=https://api.siliconflow.cn`、`chat_path=/v1/chat/completions`、`model=Qwen/Qwen2.5-7B-Instruct`、`json_mode=true`。同一份 40 条标注集 `lead_judge_v2` 的实测：**40/40 调用成功、0 降级、77s（平均 1925ms）**，准确率 **85.0%** / 精确率 **100.0%** / 召回率 **53.8%** / F1 **70.0**（规则基线为 50.0% / 31.6% / 46.2% / 37.5%）。判定性格是「宁漏不误报」：FP 0、FN 6，`literal_match` 类召回偏低（33.3%），后续可在 `judge-v1` 里补「字面命中即合格」的 few-shot 提升召回，而非换更大模型。
+
+> **已弃用**：`apihub.agnes-ai.cn` / `agnes-3.0-flash`（经「自定义」档接入的免费端点）。实测单轮约 20 次调用后返回 `HTTP 429 ... API rate limit for free users`，触发连续失败 2 次的熔断后余下任务全部降级为规则判定（40 条评测中 20 条降级，指标被污染）。自 2027-01-02 起不再使用，设置页与 `.env` 请勿回填该端点。
 
 **2）云端客户端 `src/adapters/cloud_llm.py`**
 

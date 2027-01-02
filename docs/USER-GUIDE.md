@@ -64,9 +64,9 @@ python -m src.main selftest         # 171 项自检，确认环境正常
 ## 4. 快速开始（一条完整链路）
 
 ```bash
-# 1) 发现一轮线索（真实 RSS 源；离线复现用 --rss-file tests/fixtures/ruanyifeng-atom.xml）
+# 1) 发现一轮线索（默认意向源 V2EX；离线复现用 --rss-file tests/fixtures/v2ex-intent-rss.xml）
 python -m src.main --read-adapter rss discover \
-  --strategy A --keyword 周刊 --match-terms "周刊,科技"
+  --strategy A --keyword 求推荐 --match-terms "品牌,设计,求推荐,预算"
 
 # 2) 生成待审草稿（本机 Ollama，约 10–15s/条）
 python -m src.main draft generate --lead-id lead-xxxxx
@@ -106,6 +106,40 @@ python -m src.main health --fail-on error
 | `--auth {off,strict}` | off 默认只记审计；strict 写动作须登录账号 |
 | `--auth-token TOKEN` | 会话令牌（缺省读 `LEAD_AUTH_TOKEN`；命令行参数会出现在进程列表，敏感场景用环境变量） |
 | `--judge {rule,llm,cloud}` | discover/eval/cron 的判定器；cloud 读设置页配置，失败降级到规则并上报 |
+
+### 5.1.1 意向源配置（默认源、可选清单与 creator 粒度）
+
+默认源 `https://www.v2ex.com/index.xml` 是**意向源**：社区帖子里天然带「求推荐 / 哪家好 / 预算多少 / 想找团队 / 外包」等需求表达。内容型周刊（阮一峰 atom 等）没有采购意向，判定器再准也只能判「不合格」；它不再作为线上默认源，只以离线快照形式保留在 `tests/fixtures/ruanyifeng-atom.xml`，供解析回归与评测集真实语料使用。
+
+可选意向源，按性价比排序：
+
+| 档位 | 来源 | 说明 |
+|---|---|---|
+| 首选 | V2EX `/index.xml`、豆瓣 / 贴吧小组、垂直行业站 | 有公开订阅通道，帖子里天然带需求 |
+| 次选 | 招标 / 采购公告的公开 feed、GitHub issue 的 `*.atom` | 外包需求、询价信息密度高 |
+| 更强 | 官网表单、私信导出、转介绍 | 自有渠道，意向最强、合规最干净 |
+
+覆盖方式（公开源可达性随网络环境变化，建议先探测再固化）：
+
+```bash
+# 多源：--rss-feed 可重复，或用 RSS_FEEDS=url1,url2
+python -m src.main --read-adapter rss \
+  --rss-feed https://www.v2ex.com/index.xml \
+  --rss-feed https://example.org/tenders.xml \
+  discover --strategy A --keyword 求推荐
+
+# 先探测单源是否可达（不写库、不落报告）
+python -m src.main --read-adapter rss --rss-feed URL \
+  call hunter.search --params '{"platform":"rss","keyword":"","limit":3}'
+
+# 离线复现 / 网络不通时改用本地快照
+python -m src.main --read-adapter rss --rss-file tests/fixtures/v2ex-intent-rss.xml \
+  discover --strategy A --keyword 求推荐
+```
+
+**多源容错**：单个源失败不再拖垮整轮，其余源照常出线索，失败明细写入 `evidence.source_errors`；只有全部源都失败才返回 `CONNECTION_ERROR` / `RATE_LIMITED` 等错误码，绝不折叠成「无潜客」。
+
+**creator_id 粒度**：由 feed host + 条目稳定 ID（`<id>` / `<guid>` / `<link>` 原文）的 sha256 前 16 位派生，形如 `www.v2ex.com.item.43713e84ad737ec1`，可复核、跨轮稳定、不同帖子互不合并。旧口径把所有条目记成 host，撞上 `UNIQUE(platform, creator_id)` 后**一个源终身只出 1 条线索**；修完加多少源才有意义。用 `.` 而非 `/` 分隔，是因为 `guard.assert_recordable_creator` 拒绝含 `/` 的 creator_id（会被当成 URL / 短链）。
 
 ### 5.2 子命令速查（24 个）
 
@@ -251,6 +285,10 @@ strict 模式下写动作必须携带会话令牌（`--auth-token` 或 `LEAD_AUT
 
 **三档预设**：DeepSeek（`https://api.deepseek.com`）、硅基流动（`https://api.siliconflow.cn`）、自定义（任意 OpenAI 兼容 https 端点）。
 
+**当前生产配置（2027-01-02 定）**：`provider=siliconflow`、`model=Qwen/Qwen2.5-7B-Instruct`、`json_mode=true`、`key_source=file`。40 条标注集实测 40/40 调用成功、0 降级，准确率 85.0% / 精确率 100% / 召回率 53.8%（判定偏保守，宁漏不误报）。
+
+> 已弃用：此前「自定义」档接入的 `apihub.agnes-ai.cn` / `agnes-3.0-flash`（免费档，单轮约 20 次后 `HTTP 429`，触发熔断降级）自 2027-01-02 起不再使用，设置页请勿回填该端点。
+
 **密钥来源策略 `key_source`**（0.6.1，解决「环境变量被所有进程自动继承」）：
 
 | 策略 | 行为 |
@@ -335,5 +373,5 @@ tests/          28 文件 612 条（全程离线，stub 充当外部服务）
 config/         model_settings.json（明文 Key，gitignore，面板写入）
 data/           lead.db(默认) demo-run.db(面板) archive/(脚手架归档)
 docs/           本文档
-.github/         CI（lint ruff 硬门禁 + mypy 提示；unit + acceptance + health gate）
+.github/         CI（lint：ruff 硬门禁 + mypy 硬门禁；unit + acceptance + health gate）
 ```

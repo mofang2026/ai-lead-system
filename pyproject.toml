@@ -13,7 +13,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 # 工程化清单：CI 的 lint 门禁配置。ruff 只启用致命规则子集（语法错误 / 未定义名 /
-# 无效比较等），避免一次性吞下全量风格债；mypy 为提示性门禁，随类型标注补齐再收紧。
+# 无效比较等），避免一次性吞下全量风格债；mypy 已于 2027-01-02 由提示性门禁转为硬门禁
+# （标注补齐、本机 0 错误），CI 里不再有 continue-on-error。
 [tool.ruff]
 line-length = 110
 target-version = "py312"

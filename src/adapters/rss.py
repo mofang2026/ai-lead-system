@@ -5,15 +5,25 @@
 
 契约映射（不创作任何字段）：
 - `search`      → feed 条目按关键词过滤，item_id/url/title/published_at 全部来自原文
-- `get_profile` → feed 的 channel 元数据，homepage_url 必须是 feed 中真实出现的 link
-- `list_works`  → 同一 feed 的条目（title + summary 原文，仅去 HTML 标签）
+- `get_profile` → 条目级身份，homepage_url 必须是 feed 中真实出现的 link
+- `list_works`  → 该条目的 title + summary 原文（仅去 HTML 标签）
 - `list_comments`→ RSS/Atom 无评论语义，显式报 `CAPABILITY_MISSING`，不编造评论
 
-`creator_id` 取 feed 主页的 host（从真实 link 派生、可复核），不猜账号 ID。
-网络不可达 / 限频 / 需登录分别上报错误码，绝不折叠成「无潜客」。
+**意向源口径**：默认源是「有人公开表达需求」的社区订阅源（求推荐 / 哪家好 / 预算 /
+外包），不是技术周刊等内容源。内容型 feed 的条目没有采购意向，判定器再准也只会判
+「不合格」。可选源清单与覆盖方式见 `docs/USER-GUIDE.md`；`--rss-feed` 可重复，
+`--rss-file` 用本地快照离线复现。
+
+**creator_id 粒度**：从 feed 的 host 下沉到条目级。旧口径把所有条目都记成 host，
+撞上 `UNIQUE(platform, creator_id)` 后一个源终身只出 1 条线索；现在由条目稳定 ID
+（`<id>` / `<guid>` / `<link>` 原文）派生 sha256 前 16 位，带 host 前缀防跨源冲突，
+可复核、跨轮稳定、不同条目互不合并。
+网络不可达 / 限频 / 需登录分别上报错误码，绝不折叠成「无潜客」；多源时单源失败
+不拖垮整轮，失败明细进 evidence。
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import re
 import urllib.error
@@ -28,7 +38,7 @@ from urllib.parse import urlparse
 from src import errors
 from src.result import Result
 
-DEFAULT_FEEDS: tuple[str, ...] = ("https://www.ruanyifeng.com/blog/atom.xml",)
+DEFAULT_FEEDS: tuple[str, ...] = ("https://www.v2ex.com/index.xml",)
 _TAG = re.compile(r"<[^>]+>")
 
 
@@ -55,6 +65,16 @@ def _child_text(node: ET.Element, name: str) -> str:
     return ""
 
 
+def _item_creator(host: str, entry_id: str) -> str:
+    """条目级可复核身份：host + 条目稳定 ID 的 sha256 前缀，不猜账号 ID。
+
+    用 `.` 分隔而非 `/`：`guard.assert_recordable_creator` 拒绝含 `/` 的 creator_id
+    （会被当成 URL / 短链），导致写入直接被 INVALID_PARAMS 挡下。
+    """
+    digest = hashlib.sha256(entry_id.encode("utf-8")).hexdigest()[:16]
+    return f"{host}.item.{digest}"
+
+
 def _link_href(node: ET.Element, prefer_alternate: bool = True) -> str:
     links = _children(node, "link")
     if prefer_alternate:
@@ -73,6 +93,7 @@ def _link_href(node: ET.Element, prefer_alternate: bool = True) -> str:
 @dataclass(frozen=True)
 class _Entry:
     entry_id: str
+    creator_id: str
     url: str
     title: str
     summary: str
@@ -102,11 +123,19 @@ class RssReadAdapter:
         self.timeout = timeout
         self.fail_with = fail_with
         self._cache: dict[str, _Feed] = {}
+        self._failures: list[Result] = []
 
     # ---- 拉取与解析 ----------------------------------------------------
 
     def _evidence(self, ref: str | list[str]) -> dict[str, Any]:
-        return {"captured_at": _now(), "source": "rss", "raw_ref": ref}
+        ev: dict[str, Any] = {"captured_at": _now(), "source": "rss", "raw_ref": ref}
+        if self._failures:
+            ev["source_errors"] = [
+                {"code": (f.error or {}).get("code"),
+                 "message": (f.error or {}).get("message")}
+                for f in self._failures
+            ]
+        return ev
 
     def _fetch(self, url: str) -> tuple[bytes | None, Result | None]:
         if self.feed_file is not None:
@@ -172,14 +201,20 @@ class RssReadAdapter:
                          or _child_text(node, "pubDate"))
             summary = (_child_text(node, "summary") or _child_text(node, "content")
                        or _child_text(node, "description"))
+            # Atom: <author><name>…</name></author>；RSS 2.0: <author>文本</author>
+            # 另有 <dc:creator>（_children 按 local name 匹配，命名空间已剥离）。
             author = ""
             for a in _children(node, "author"):
-                author = _child_text(a, "name")
+                author = _child_text(a, "name") or _text("".join(a.itertext()))
                 if author:
                     break
+            if not author:
+                author = _child_text(node, "creator")
             if not entry_id:
                 continue  # 缺稳定 ID 直接跳过，不猜测编号
-            entries.append(_Entry(entry_id=entry_id, url=entry_url,
+            entries.append(_Entry(entry_id=entry_id,
+                                  creator_id=_item_creator(host, entry_id),
+                                  url=entry_url,
                                   title=_child_text(node, "title"), summary=summary,
                                   published_at=published, author=author))
         return _Feed(host=host, title=title, homepage_url=homepage, bio=bio,
@@ -191,22 +226,38 @@ class RssReadAdapter:
                 self.fail_with, f"真实读适配器注入错误 {self.fail_with}；这是采集状态，不是线索结论",
                 evidence=self._evidence(list(self.feed_urls)))
         feeds: list[_Feed] = []
+        failures: list[Result] = []
         for url in self.feed_urls:
             if url in self._cache:
                 feeds.append(self._cache[url])
                 continue
             raw, failure = self._fetch(url)
             if failure is not None:
-                return failure
+                failures.append(failure)
+                continue
             ref = str(self.feed_file) if self.feed_file else url
             feed, failure = self._parse(raw or b"", ref)
             if failure is not None:
-                return failure
+                failures.append(failure)
+                continue
             self._cache[url] = feed  # type: ignore[assignment]
             feeds.append(feed)  # type: ignore[arg-type]
+        self._failures = failures
+        # 全部源都失败才上报错误码（单源行为不变）；部分失败时其余源照常出线索，
+        # 失败明细随 evidence 的 source_errors 一起留下，不静默吞掉。
+        if not feeds and failures:
+            return failures[0]
         return feeds
 
     # ---- ReadAdapter 契约 ------------------------------------------------
+
+    def _find_entry(self, creator_id: str,
+                    feeds: list[_Feed]) -> tuple[_Feed | None, _Entry | None]:
+        for feed in feeds:
+            for entry in feed.entries:
+                if entry.creator_id == creator_id:
+                    return feed, entry
+        return None, None
 
     def search(self, keyword: str, limit: int = 20) -> Result:
         loaded = self._load_all()
@@ -224,7 +275,7 @@ class RssReadAdapter:
                     "url": entry.url,
                     "title": entry.title,
                     "published_at": entry.published_at,
-                    "creator_id": feed.host,
+                    "creator_id": entry.creator_id,
                 })
                 if len(items) >= limit:
                     break
@@ -239,13 +290,16 @@ class RssReadAdapter:
         loaded = self._load_all()
         if isinstance(loaded, Result):
             return loaded
-        for feed in loaded:
-            if feed.host == creator_id:
-                return Result.success(
-                    {"profile": {"platform": self.platform, "creator_id": feed.host,
-                                "nickname": feed.title, "homepage_url": feed.homepage_url,
-                                "bio": feed.bio}},
-                    evidence=self._evidence(feed.source_ref))
+        feed, entry = self._find_entry(creator_id, loaded)
+        if feed is not None and entry is not None:
+            # 意向源里「线索主体」是帖子本身：主页取帖子的真实 link，
+            # 昵称/简介取原文作者与正文，不创作字段。
+            return Result.success(
+                {"profile": {"platform": self.platform, "creator_id": entry.creator_id,
+                            "nickname": entry.author or entry.title,
+                            "homepage_url": entry.url or feed.homepage_url,
+                            "bio": entry.summary or entry.title}},
+                evidence=self._evidence(feed.source_ref))
         return Result.failure(
             errors.NO_DATA, f"RSS 来源中没有可复核的账号：{creator_id}",
             evidence=self._evidence([f.source_ref for f in loaded]))
@@ -254,14 +308,15 @@ class RssReadAdapter:
         loaded = self._load_all()
         if isinstance(loaded, Result):
             return loaded
-        for feed in loaded:
-            if feed.host == creator_id:
-                works = [{"work_id": e.entry_id, "title": e.title, "summary": e.summary,
-                          "published_at": e.published_at}
-                         for e in feed.entries[:limit]]
-                return Result.success(
-                    {"works": works, "total": len(feed.entries), "creator_id": creator_id},
-                    evidence=self._evidence(feed.source_ref))
+        feed, entry = self._find_entry(creator_id, loaded)
+        if feed is not None and entry is not None:
+            # 条目级身份下，「作品」就是该帖子的标题 + 正文；保证判定器
+            # 拿得到「求推荐 / 预算 / 外包」这些意向原文作为 context。
+            works = [{"work_id": entry.entry_id, "title": entry.title,
+                      "summary": entry.summary, "published_at": entry.published_at}]
+            return Result.success(
+                {"works": works[:max(1, limit)], "total": 1, "creator_id": creator_id},
+                evidence=self._evidence(feed.source_ref))
         return Result.failure(
             errors.NO_DATA, f"RSS 来源中没有可复核的账号：{creator_id}",
             evidence=self._evidence([f.source_ref for f in loaded]))

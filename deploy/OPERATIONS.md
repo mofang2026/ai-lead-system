@@ -284,4 +284,4 @@ curl -H "X-Panel-Token: <令牌>" -H "X-Operator-Token: <会话令牌>" \
   `?raw=1` 只对 admin 开放并写 `privacy.view_raw` 审计；保留期由 `prune` 管理、
   删除权走 `lead.forget`（抹原文留哈希锚点）；字段级加密未做（独立决策项）；
 - 真实平台写入仍缺；回复入口已支持只读 IMAP（第 3 步）与本地 JSON 快照（W6），平台私信/评论的自动回复入口未接，仍不自动回复或自动退订；
-- CI 的 `mypy` 仍是提示性门禁（`continue-on-error`），主体类型标注未补齐；`ruff` 硬门禁只覆盖致命规则子集（`E9/F63/F7/F82`，见 `pyproject.toml`）；合规说明见 `SECURITY.md`，许可证见 `LICENSE`（MIT，如不开源可替换）。
+- `mypy` 已由提示性门禁转为 CI 硬门禁（2027-01-02：主体类型标注补齐，本机 mypy 实测 0 错误，`continue-on-error` 已去掉）；`ruff` 硬门禁只覆盖致命规则子集（`E9/F63/F7/F82`，见 `pyproject.toml`）；合规说明见 `SECURITY.md`，许可证见 `LICENSE`（MIT，如不开源可替换）。
